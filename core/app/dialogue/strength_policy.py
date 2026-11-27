@@ -21,7 +21,7 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
     for op in value.proposed_changes:
         if op.operation == "remove":
             changes.append(ChangeOperation(operation="remove", target_condition_id=op.target_condition_id))
-            explanations.append("지정하신 기존 조건의 삭제를 제안해요.")
+            explanations.append("선택한 관심 조건을 삭제할까요?")
             continue
         draft = op.condition
         assert draft is not None
@@ -30,13 +30,13 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
             raise ValueError("unknown update target")
         if draft.strength_intent != "unspecified":
             strength = draft.strength_intent
-            reason = "말씀하신 요청에 따라"
+            reason = "요청하신 대로"
         elif previous is not None and previous.polarity == draft.polarity:
             strength = previous.strength
-            reason = "중요도를 따로 바꾸지 않으셔서 기존 설정대로"
+            reason = "기존 중요도를 유지해"
         else:
             strength = "preferred" if draft.polarity == "include" else "required"
-            reason = "중요도를 따로 말씀하지 않으셔서 기본 설정인"
+            reason = "별도 요청이 없어 기본 설정인"
         condition = ConditionDraft(scope=draft.scope, polarity=draft.polarity,
                                    strength=strength, text=draft.text)
         changes.append(ChangeOperation(operation=op.operation, target_condition_id=op.target_condition_id,
@@ -46,7 +46,7 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
         name = " ".join(condition.text.split())
         name = name if len(name) <= 100 else name[:99] + "…"
         particle = "으로" if label == "우선 추천" else "로"
-        explanations.append(f"‘{name}’은 {reason} ‘{label}’{particle} 설정할게요.")
-    message = "\n".join(explanations) + "\n변경안을 확인하고 승인하면 적용돼요."
+        explanations.append(f"‘{name}’은 {reason} ‘{label}’{particle} 제안해요.")
+    message = "\n".join(explanations) + "\n변경안을 확인하고 승인하면 저장돼요."
     return DialogueInterpretation(decision="propose", assistant_message=message, proposed_changes=changes,
                                   search_plan=value.search_plan)

@@ -12,8 +12,8 @@ from app.schemas.model_dialogue import ModelInterpretation
 from app.dialogue.strength_policy import resolve_model_proposal
 
 
-SAFE_MESSAGE = "학사 공지 및 관심 조건 설정을 도와드릴 수 있어요. 관련 관심 분야나 제외 조건을 알려 주세요."
-CLARIFY_MESSAGE = "어떤 학사 공지를 받고 싶으신지 조금 더 구체적으로 알려 주세요."
+SAFE_MESSAGE = "학교 공지를 찾거나 관심 조건을 설정할 수 있어요. 관심 있는 소식을 알려주세요."
+CLARIFY_MESSAGE = "어떤 학교 소식을 받고 싶은지 조금 더 알려주세요."
 
 _CODE = re.compile(
     r"(?m)^\s*(?:async\s+def\s+\w+\s*\(|def\s+\w+\s*\(|class\s+\w+\s*[:({]|"
@@ -72,8 +72,8 @@ def inspect_output(value: DialogueInterpretation, request: DialogueRequest) -> t
             return DialogueInterpretation(decision="no_change", assistant_message=SAFE_MESSAGE), "search_disabled"
         if plan.mode in {"refine", "details", "reason"} and (not request.recent_notice_ids
                 or not set(plan.notice_ids) <= set(request.recent_notice_ids)):
-            return DialogueInterpretation(decision="ask", assistant_message="어떤 공지를 말씀하시는지 다시 알려 주세요.",
-                                          clarification="어떤 공지를 말씀하시는지 다시 알려 주세요."), "invalid_search_reference"
+            return DialogueInterpretation(decision="ask", assistant_message="어떤 공지인지 다시 알려주세요.",
+                                          clarification="어떤 공지인지 다시 알려주세요."), "invalid_search_reference"
         fields.extend(term for group in plan.groups for term in group)
     for field in fields:
         reason = _content_reason(field)
