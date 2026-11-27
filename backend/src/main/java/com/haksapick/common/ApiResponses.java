@@ -33,10 +33,15 @@ public class ApiResponses implements ResponseBodyAdvice<Object> {
         return adapter.success(body);
     }
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Object> error(Exception failure) {
+    public ResponseEntity<Object> error(Exception failure,jakarta.servlet.http.HttpServletRequest request) {
+        String path=request.getServletPath();
+        if(path==null || path.isEmpty())path=request.getRequestURI();
+        boolean preferenceWrite="POST".equals(request.getMethod()) &&
+            (path.endsWith("/api/tools/haksapick/preferences/profile")
+                || path.matches(".*/api/tools/haksapick/proposals/[^/]+/approve"));
         HttpStatusCode status = failure instanceof ErrorResponse error ? error.getStatusCode()
-            : failure instanceof org.springframework.orm.ObjectOptimisticLockingFailureException
-                || failure instanceof org.springframework.dao.DataIntegrityViolationException ? HttpStatus.CONFLICT
+            : preferenceWrite && (failure instanceof org.springframework.orm.ObjectOptimisticLockingFailureException
+                || failure instanceof org.springframework.dao.DataIntegrityViolationException) ? HttpStatus.CONFLICT
             : failure instanceof ConstraintViolationException
                 || failure instanceof org.springframework.beans.TypeMismatchException
                 || failure instanceof HttpMessageNotReadableException ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
