@@ -1,22 +1,17 @@
 package com.haksapick.chat;
 
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Synthetic VALUES only: no source/production rows are changed, no LLM calls. */
-@EnabledIfEnvironmentVariable(named="HAKSAPICK_RUN_SHARED_DB_SMOKE",matches="1")
-@ActiveProfiles({"dev","supabase"})
-@SpringBootTest(properties={"haksapick.recommendation.worker-enabled=false"})
-@Transactional(readOnly=true)
+/** Synthetic VALUES only, against the disposable loopback PostgreSQL CI service. */
+@EnabledIfEnvironmentVariable(named="HAKSAPICK_CROSSPOST_TEST_DB",matches="1")
 class RecommendationCrosspostPostgresTest {
-    @Autowired JdbcTemplate db;
+    private final JdbcTemplate db = new JdbcTemplate(new DriverManagerDataSource(
+            "jdbc:postgresql://127.0.0.1:5432/haksapick_test",
+            "haksapick_test", "local-ci-only"));
     private static final String TITLE="대전교육서포터즈단 대학생(겨울방학) 재능기부(봉사활동) 희망자 모집 안내";
     private static final String INTRO="대전광역시에서 운영하는 교육기부 공동체인「대전교육서포터즈단」에서 대학생 재능기부(봉사활동) 사업을 추진";
     private static final String DETAILS="""
@@ -45,5 +40,30 @@ class RecommendationCrosspostPostgresTest {
         assertEquals(key("일반 공지","본문","2026-11-27"),key("[공지] 일반 공지","본문","2026-11-27"));
         assertNotEquals(key("일반 공지","본문","2026-11-27"),key("일반 공지","다른 본문","2026-11-27"));
         assertNotEquals(key("일반 공지","본문","2026-11-27"),key("일반 공지","본문","2026-11-28"));
+        // Without explicit event years, do not group across publication days.
+        String undated=b.replace("2027. 1.","1.").replace("2026. 12.","12.");
+        assertNotEquals(key(TITLE,undated,day),key(TITLE,undated,"2026-11-28"));
+    }
+
+    @Test void exchangeCopiesAcrossDaysKeepApplicationDetailsInKey() {
+        String title="2026학년도 겨울 계절학기 특별 파견 학생 모집(영국 예시대학)";
+        String body="""
+            가. 파견프로그램명: 영국 예시대학교 2026 겨울 계절학기 파견
+            나. 모집인원: 7명
+            다. 파견기간: 2026학년도 겨울 계절학기 (2027. 2. 1. ~ 2. 12.)
+            라. 파견장학금: 1인당 2,000,000원
+            마. 지원서 접수: 2026. 11. 29.(일)까지
+            바. 접수방법 : 온라인접수(https://example.org/form)
+            사. 합격자 발표: 2026. 12. 4.(금) 18:00 예정
+            """.strip();
+        String intro="1. 관련: 국제교류과-12345(2026.11.25.)호「겨울 계절학기 특별 파견 학생 모집」\n"+
+            "2. 국제화 지수 상승 및 글로벌 인재 양성을 위하여 2026학년도 겨울 계절학기에 해외 자매대학으로 파견할 학생들을 아래와 같이 특별 모집하고 있습니다.\n";
+        String attachment="\n붙임 1. 2026 겨울 계절학기 특별 파견 학생 모집 공고 1부.\n"+
+            "2. 파견대학 목록 1부.\n3. 파견프로그램 정보 1부.";
+        String original=key(title,body+attachment,"2026-11-26");
+        assertEquals(original,key(title+" 안내",intro+body,"2026-11-27"));
+        assertNotEquals(original,key(title,body.replace("2,000,000원","1,000,000원"),"2026-11-27"));
+        assertNotEquals(original,key(title,body.replace("example.org/form","example.org/other"),"2026-11-27"));
+        assertNotEquals(original,key(title,body+"\n자격: 3학년 이상","2026-11-27"));
     }
 }
