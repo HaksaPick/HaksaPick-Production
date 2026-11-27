@@ -216,7 +216,7 @@ export default function App() {
           <NotificationsPage {...pageProps} alerts={alerts} read={id => actions.read(id)} />
         ) : route.page === 'notices' ? (
           <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore} totalCount={noticesTotal}
-            loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={()=>actions.requestRecommendations()}
+            loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner)setMessage(ok?'추천 계산을 요청했어요. 결과는 처리 후 갱신돼요.':'추천 계산을 요청하지 못했어요.');}}
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
         ) : <PreferencesPage {...pageProps} key={guestUserId??'none'} gateway={gateway}

@@ -155,7 +155,8 @@ export function createNoticeActions(service: NoticeService, {
   /** 서비스 진입 시 한 번 추천 계산을 요청한다. 결과는 기다리지 않고 실패해도 화면에 알리지 않는다. */
   async function requestRecommendations() {
     try {
-      await service.requestRecommendationRefresh?.();
+      if(!service.requestRecommendationRefresh)return false;
+      await service.requestRecommendationRefresh();
       return true;
     } catch {
       return false;

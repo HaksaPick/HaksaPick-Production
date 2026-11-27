@@ -20,6 +20,8 @@ public class PreferenceService {
     private final ObjectMapper json;
     private final Clock clock;
     private RecommendationWorkStore recommendationJobs;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
 
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     void setRecommendationJobs(RecommendationWorkStore jobs) { this.recommendationJobs=jobs; }
@@ -124,6 +126,7 @@ public class PreferenceService {
         proposal.apply();
         proposals.saveAndFlush(proposal);
         if (recommendationJobs != null) recommendationJobs.enqueue(owner);
+        if(events!=null) events.publishEvent(new com.haksapick.notification.NotificationEvents.Changed(owner));
         return new Snapshot(before.preference_version() + 1, new Confirmed(List.copyOf(updated)),before.academic_profile());
     }
 
@@ -179,6 +182,7 @@ public class PreferenceService {
         else state.apply(baseVersion+1,value);
         preferences.saveAndFlush(state);
         if(recommendationJobs!=null) recommendationJobs.enqueue(owner);
+        if(events!=null) events.publishEvent(new com.haksapick.notification.NotificationEvents.Changed(owner));
         return new Snapshot(baseVersion+1,before.confirmed_preferences(),profile);
     }
     private List<Operation> decodeOperations(String content) {

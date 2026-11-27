@@ -81,9 +81,9 @@ class DailyBudget:
         self.budget = None
 
     def current(self):
-        from zoneinfo import ZoneInfo
+        from datetime import timezone, timedelta
         with self.lock:
-            day = self.clock().astimezone(ZoneInfo("Asia/Seoul")).date()
+            day = self.clock().astimezone(timezone(timedelta(hours=9))).date()
             if self.budget is None or self.day != day:
                 try:
                     dollars = Decimal(os.getenv("HAKSAPICK_DAILY_BUDGET_USD", "1"))

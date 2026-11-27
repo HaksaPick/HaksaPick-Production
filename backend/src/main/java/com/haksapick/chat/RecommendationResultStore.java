@@ -25,6 +25,8 @@ public class RecommendationResultStore {
     private final RecommendationAnalysisCache cache;
     private final ObjectProvider<RecommendationWorkStore> work;
     private final String policyRevision;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
 
     RecommendationResultStore(PreferenceService preferences, RecommendationRepository records,
                               RecommendationHistoryRepository history, EntityManager entityManager, ObjectMapper json,
@@ -65,6 +67,7 @@ public class RecommendationResultStore {
         }
         records.flush();
         if (claim != null) jobs.stageNotifications(owner, snapshot, batch.items(), policyRevision);
+        if(events!=null && !batch.items().isEmpty()) events.publishEvent(new com.haksapick.notification.NotificationEvents.Changed(owner));
     }
 
     private List<Item> current(String owner, AuthorizedNotices source) {
@@ -97,7 +100,7 @@ public class RecommendationResultStore {
                 i.deadlineDate(), i.reasonCodes(), i.evaluatedAt())).toList();
     }
 
-    /** Current C main cannot distinguish buckets. Only safe, still-open recommendations go to it. */
+    /** Only safe, still-open recommendations are eligible for notification delivery. */
     @Transactional(readOnly = true)
     public Presentation forC(String owner, AuthorizedNotices source) {
         requireOwner(owner);

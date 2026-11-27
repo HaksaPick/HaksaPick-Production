@@ -10,7 +10,6 @@ export interface ChatPanelProps {
   gateway: ChatGateway;
   headingRef?:RefObject<HTMLHeadingElement>;
   onSnapshot?:(value:ConfirmedSnapshot)=>void;
-  mode?: 'live' | 'preview' | 'local' | 'local-claude';
 }
 type ProposalStatus = 'pending' | 'approved' | 'cancelled' | 'superseded' | 'verification-needed';
 type Entry = {
@@ -97,7 +96,7 @@ export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:b
     <p className="hpc-search-note">{['current','history','reason'].includes(result.kind??'') ? '저장된 추천 판단입니다. 신청 가능 여부는 최신 원문을 확인해 주세요.' : '수집된 공지의 원문 일부입니다. 모집 중 여부와 지원 자격은 원문을 확인해 주세요.'}</p>
   </section>;
 }
-export function ChatPanel({ gateway, mode = 'live',headingRef,onSnapshot }: ChatPanelProps) {
+export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
   const [snapshot, setSnapshot] = useState<ConfirmedSnapshot | null>(null);
   const snapshotCallback=useRef(onSnapshot);snapshotCallback.current=onSnapshot;
   useEffect(()=>{if(snapshot)snapshotCallback.current?.(snapshot);},[snapshot]);
@@ -113,7 +112,6 @@ export function ChatPanel({ gateway, mode = 'live',headingRef,onSnapshot }: Chat
   const textarea = useRef<HTMLTextAreaElement>(null);
   const chatScroll = useRef<HTMLDivElement>(null);
   const requestAbort = useRef<AbortController | null>(null);
-  const isPreview = mode === 'preview';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -267,14 +265,12 @@ export function ChatPanel({ gateway, mode = 'live',headingRef,onSnapshot }: Chat
         <div><span className="hpc-eyebrow">MY HAKSAPICK</span><h1 ref={headingRef} tabIndex={-1}>채팅</h1><p>관심 있는 학교 소식을 대화로 정리하고, 확인한 뒤 적용하세요.</p></div>
         <span className="hpc-heading-pill"><Sparkles size={14} aria-hidden="true"/> 관심 조건 맞춤 설정</span>
       </div>
-      {(mode === 'local' || mode === 'local-claude') && <div className="hpc-preview-banner" role="status"><Info size={16} aria-hidden="true"/> <span>{mode === 'local-claude' ? '로컬 서버 연결 모드입니다. 실제 Claude Haiku API를 호출하며 비용이 발생합니다. 테스트 데이터만 입력하세요.' : '로컬 서버 연결 모드입니다. 실제 Backend와 테스트 DB를 사용하며 AI 응답은 개발용 Mock입니다. 실제 계정 정보는 입력하지 마세요.'}</span></div>}
-      {isPreview && <div className="hpc-preview-banner" role="status"><Info size={16} aria-hidden="true"/> <span>UI 시연 모드입니다. 모든 조건과 대화는 임시 예시이며 실제 서버나 계정에 저장되지 않습니다.</span></div>}
       <div className="hpc-layout">
         <div className="hpc-chat-surface">
           <div className="hpc-chat-header">
             <div className="hpc-agent-logo"><MessageSquareText size={20} aria-hidden="true"/></div>
             <div className="hpc-agent-title"><strong>HaksaPick AI</strong><span>학사 소식을 위한 개인화 도우미</span></div>
-            <span className="hpc-status"><span className="hpc-status-dot"/> {isPreview ? '시연 모드' : mode === 'local-claude' ? 'Claude 연결' : mode === 'local' ? '로컬 연결' : '공지 탐색 및 관심 설정'}</span>
+            <span className="hpc-status"><span className="hpc-status-dot"/> 공지 탐색 및 관심 설정</span>
           </div>
           <div ref={chatScroll} className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
             <div className="hpc-intro">
