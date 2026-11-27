@@ -118,8 +118,9 @@ public class ChatService {
         if ("not_linked".equals(result.status())) return "공지 검색에 필요한 계정 연결을 확인하지 못했어요. 계정을 연결해 주세요.";
         if ("no_sites".equals(result.status())) return "아직 수집 중인 게시판이 없어요. 잠시 후 다시 시도해 주세요.";
         if ("unavailable".equals(result.status())) return "추천 기록은 아직 볼 수 없어요. 공지 검색은 이용할 수 있어요.";
-        if ("empty".equals(result.status())) return Set.of("current","history").contains(result.kind())
-                ? "이 범위에는 저장된 추천 공지가 없어요." : "수집한 공지 중 검색 기간에 일치하는 공지를 찾지 못했어요."+ (result.limited()?" 일부 후보만 확인했을 수 있어요.":"")+" 다른 검색어나 더 넓은 기간으로 찾아보세요.";
+        if ("empty".equals(result.status())) return "current".equals(result.kind())
+                ? "현재 관심 조건에 맞는 저장된 추천 공지가 아직 없어요." : "history".equals(result.kind())
+                ? "이전에 추천한 공지 기록이 아직 없어요." : "수집한 공지 중 검색 기간에 일치하는 공지를 찾지 못했어요."+ (result.limited()?" 일부 후보만 확인했을 수 있어요.":"")+" 다른 검색어나 더 넓은 기간으로 찾아보세요.";
         if ("current".equals(result.kind())) return "현재 관심 조건과 최신 원문에 맞는 저장된 추천이에요.";
         if ("history".equals(result.kind())) return "이전에 추천한 공지예요. 지금도 조건에 맞는지, 신청할 수 있는지는 원문을 확인해 주세요.";
         if ("reason".equals(result.kind())) return "현재 설정과 공지 버전에 대한 추천 기록이에요. 기록이 없는 경우도 함께 표시해요.";

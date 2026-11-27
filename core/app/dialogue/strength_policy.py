@@ -40,6 +40,15 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
         else:
             strength = "preferred" if draft.polarity == "include" else "required"
             reason = "별도 요청이 없어 기본 설정인"
+        # Explicit restriction must not silently become preferred. Only apply
+        # to a single include operation in an unambiguous, single-clause request.
+        msg=request.message.strip()
+        if (len(value.proposed_changes)==1 and draft.polarity=="include"
+                and not re.search(r"그리고|하지만|다만|제외|없애|제거|말고|해제|우선 추천|가급적",msg)
+                and re.search(r"(?:반드시|무조건|꼭).{0,150}(?:것만|공지(?:만|를)|받고|알려|추천)",msg)
+                and (request.pending_proposal is None or len(request.pending_proposal.operations)==1)):
+            strength="required"
+            reason="요청하신 대로"
         text=draft.text
         # A standalone broad topic is not shorthand for a prior internship/recruitment
         # topic. Apply only to a single model-authorized include add with no live draft.

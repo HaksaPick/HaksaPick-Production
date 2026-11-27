@@ -241,7 +241,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
         ...(answer.decision === 'propose' ? { proposalStatus: 'pending' as const, targetLabels:Object.fromEntries(snapshot.conditions.map(c=>[c.condition_id,c.text])) } : {}),
       }]);
     } catch (err) {
-      if (!controller.signal.aborted) {setDraft(clean);setError(err instanceof Error ? err.message : '답변을 받지 못했어요. 다시 시도해 주세요.');}
+      if (!controller.signal.aborted) {setDraft(clean);setError(err instanceof TypeError ? '인터넷 연결을 확인하고 다시 시도해 주세요.' : err instanceof Error ? err.message : '답변을 받지 못했어요. 다시 시도해 주세요.');}
     } finally {
       if (!controller.signal.aborted) {
         setBusy(false);
@@ -278,7 +278,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
         }
       }
     } catch (err) {
-      if(!controller.signal.aborted)setError(err instanceof Error ? err.message : '요청을 완료하지 못했어요. 다시 시도해 주세요.');
+      if(!controller.signal.aborted)setError(err instanceof TypeError ? '인터넷 연결을 확인하고 다시 시도해 주세요.' : err instanceof Error ? err.message : '요청을 완료하지 못했어요. 다시 시도해 주세요.');
     } finally { if(!controller.signal.aborted)setBusy(false);if(requestAbort.current===controller)requestAbort.current=null; }
   }
   function editProposal() {
@@ -354,7 +354,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
             )}
           </div>
           <div className="hpc-composer-wrap">
-            {error && <div className="hpc-error" role="alert">{error}{entries.at(-1)?.failed && <button className="hpc-btn" type="button" disabled={!available} onClick={()=>void submit(entries.at(-1)!.text)}>다시 시도</button>}</div>}
+            {error && <div className="hpc-error" role="alert">{error}</div>}
             {pendingReview && <div className="hpc-pending-strip" aria-label="검토 대기 중인 관심 조건">
               <ShieldCheck size={18} aria-hidden="true"/>
               <div className="hpc-pending-copy"><strong>검토할 변경안 1건</strong><small>아직 저장되지 않았어요.</small></div>

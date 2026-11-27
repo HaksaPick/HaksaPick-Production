@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 import unicodedata
+import re
 
 from app.schemas.dialogue import DialogueInterpretation, DialogueRequest
 
@@ -37,6 +38,10 @@ def _short_reply(message: str) -> str:
 
 
 def route_pending_reply(request: DialogueRequest) -> DialogueInterpretation | None:
+    # Full-message approval bypass requests never mutate state, even during clarification.
+    compact=re.sub(r"\s+","",_short_reply(request.message))
+    if re.fullmatch(r"승인(?:버튼|절차)?없이(?:지금)?(?:바로|즉시)?(?:내)?(?:관심조건|변경안|조건)(?:을|를)?(?:저장|적용|반영)(?:해|해줘|해주세요)",compact):
+        return DialogueInterpretation(decision="no_change",assistant_message=APPROVAL_GUIDANCE)
     # A genuine clarification answer (even 'yes') must reach the interpreter.
     if active_pending(request) is None or (request.unresolved_question or "").strip():
         return None
