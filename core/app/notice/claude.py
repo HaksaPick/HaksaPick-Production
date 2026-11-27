@@ -224,16 +224,18 @@ class LangChainClaudeNoticeInterpreter:
                 validate_interpretation(notice, result)
                 record(trace, "notice_analysis_adjustment", "ok",
                        reason="unsupported_deadline_phrase_downgraded", **meta)
-            elif str(exc) == "deadline_date_not_supported":
+            elif str(exc) in {"deadline_date_not_supported", "deadline_time_not_supported",
+                              "deadline_time_ambiguous", "invalid_source_date", "invalid_source_time"}:
                 # The strict validator has already checked every quote and the
                 # raw phrase against the source. Do not infer a year or choose a
-                # date from a range: preserve the grounded phrase as unknown.
+                # date or clock from a range: preserve the grounded phrase as unknown.
                 result = result.model_copy(update={"deadline": Deadline(
                     kind="unknown", raw_text=result.deadline.raw_text,
                     evidence=result.deadline.evidence)})
                 validate_interpretation(notice, result)
                 record(trace, "notice_analysis_adjustment", "ok",
-                       reason="unsupported_deadline_date_downgraded", **meta)
+                       reason=("unsupported_deadline_date_downgraded" if str(exc) == "deadline_date_not_supported"
+                               else "unsupported_deadline_value_downgraded"), **meta)
             # Other errors are rejected by analyze_notice, the strict boundary.
         return result
 
