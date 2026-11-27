@@ -72,6 +72,8 @@ final class NoticeSearchPresentation {
         boolean ai=groups.stream().flatMap(Collection::stream).map(t->t.toLowerCase(Locale.ROOT))
                 .anyMatch(t->Set.of("ai","인공지능","llm","컴퓨터비전","머신러닝","딥러닝").contains(t));
         boolean internship=groups.stream().flatMap(Collection::stream).anyMatch(t->t.contains("인턴")||t.contains("현장실습"));
+        if(internship && !title.matches(".*(인턴|현장실습|internship).*")
+                && !body.matches("(?s).*(인턴(?:십)?|현장실습)\\s*(참가학생|참여학생|지원자|학생|인원|모집|선발|채용).*")) return false;
         if(ai && internship) {
             if(title.contains("서브인턴") || title.contains("의학과") || title.contains("의료 인턴")) return false;
             // AI as a tool/allowance is not evidence that the role itself is AI-related.
@@ -86,7 +88,8 @@ final class NoticeSearchPresentation {
                 || body.matches("(?s).*(운동|체육|스포츠|필라테스|헬스|요가|테니스|수영|축구|농구)\\s*(프로그램|강좌|수업|교실|강습|참가|모집).*"))) return false;
         return true;
     }
-    static String evidence(NoticeRow row,boolean eligibility) {
+    static String evidence(NoticeRow row,boolean eligibility) {return evidence(row,eligibility,null);}
+    static String evidence(NoticeRow row,boolean eligibility,ChatContract.AcademicProfile profile) {
         String body=cleanBody(row.title(),row.body());
         List<String> parts=new ArrayList<>();
         var fields=eligibility?List.of("지원 대상","지원 자격","신청 기간"):List.of("지원 자격","신청 방법","신청 기간");
@@ -97,7 +100,22 @@ final class NoticeSearchPresentation {
             boolean found=words.stream().anyMatch(body::contains);
             parts.add(fields.get(i)+": "+(found?PostgresChatNoticeSearch.excerpt(body,words,230):"원문에서 별도 확인 필요"));
         }
-        if(eligibility)parts.add("지원 가능 여부: 확인 필요 (개인별 최종 자격 판단 아님)");
+        if(eligibility) {
+            String note="지원 가능 여부: 확인 필요";
+            if(profile!=null && profile.year()!=null) {
+                // Compare only a whole, explicit single year requirement; do not parse OR clauses.
+                var matcher=Pattern.compile("(?m)^(?:지원\\s*대상|지원\\s*자격)\\s*[:：]\\s*([1-9])학년\\s*(이상)?\\s*재학생[.。]?\\s*$").matcher(body);
+                if(matcher.find()) {
+                    int minimum=Integer.parseInt(matcher.group(1));
+                    boolean year=matcher.group(2)==null?profile.year()==minimum:profile.year()>=minimum;
+                    String status=profile.enrollment_status();
+                    note="명시된 학년 조건: "+(year?"일치":"불일치")+" (내 정보 "+profile.year()+"학년)";
+                    if(status!=null)note+=" · 재학 조건: "+("enrolled".equals(status)?"일치":Set.of("on_leave","graduated").contains(status)?"불일치":"확인 필요");
+                    note+=". 다른 지원 요건은 확인 필요";
+                }else note+=" (내 정보 "+profile.year()+"학년, 원문 조건 추가 확인 필요)";
+            }
+            parts.add(note+" (최종 자격 판단 아님)");
+        }
         return String.join("\n\n",parts);
     }
     static boolean similar(NoticeRow a,NoticeRow b) {

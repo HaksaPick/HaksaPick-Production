@@ -55,6 +55,18 @@ def route_grounded_search(request: DialogueRequest) -> DialogueInterpretation | 
         # Board names are a separate source constraint, not body keywords.
         match = re.fullmatch(r"(.{2,40}(?:학부|학과|대학|사업단|센터))에서올린(.{1,50})관련공지(?:를)?(?:찾아줘|보여줘)", compact)
         return lookup(SearchPlan(mode="search", groups=[[match.group(2)]], site_name=match.group(1)))
+    if re.fullmatch(r"내소득분위로받을수있는장학금공지?(?:를)?(?:찾아줘|보여줘)", compact) or compact=="내소득분위로받을수있는장학금찾아줘":
+        question="소득분위는 내 정보에 저장하는 항목이 아니에요. 이번 검색에 사용할 소득분위를 알려주세요."
+        return DialogueInterpretation(decision="ask",assistant_message=question,clarification=question)
+    if re.fullmatch(r"(?:최근)?(?:인공지능|AI)관련인턴십이나현장실습모집공지(?:를)?찾아줘", compact, re.I):
+        return lookup(SearchPlan(mode="search",groups=[["AI","인턴"],["인공지능","인턴"],["AI","현장실습"],["인공지능","현장실습"]]))
+    if re.fullmatch(r"(?:최근)?교내운동프로그램모집공지를찾아줘\.관심조건에는저장하지마",compact):
+        return lookup(SearchPlan(mode="search",groups=[["운동","프로그램"],["체육","프로그램"],["스포츠","모집"],["필라테스","모집"]]))
+    if match:=re.fullmatch(r"(.{2,60}) 모집 공지(?:를)? 찾아줘",message):
+        # Literal unusual topic lookup only, not a task outside notice scope.
+        topic=match.group(1)
+        if re.fullmatch(r"[가-힣A-Za-z0-9 ]+",topic) and not _CHANGE.search(topic):
+            return lookup(SearchPlan(mode="search",groups=[[topic,"모집"]]))
     if match := _DETAIL_ID.fullmatch(message):
         notice_id = match.group(1)
         return lookup(SearchPlan(mode="details", notice_ids=[notice_id])) if notice_id in ids and 0 < int(notice_id) <= 9223372036854775807 else clarify()

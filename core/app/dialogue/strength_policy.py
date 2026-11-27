@@ -1,6 +1,7 @@
 """Deterministic defaults and truthful pre-approval descriptions."""
 from app.schemas.dialogue import ChangeOperation, ConditionDraft, DialogueInterpretation, DialogueRequest
 from app.schemas.model_dialogue import ModelInterpretation
+import re
 
 POLICY_VERSION = "strength-defaults-v1"
 
@@ -39,8 +40,17 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
         else:
             strength = "preferred" if draft.polarity == "include" else "required"
             reason = "별도 요청이 없어 기본 설정인"
+        text=draft.text
+        # A standalone broad topic is not shorthand for a prior internship/recruitment
+        # topic. Apply only to a single model-authorized include add with no live draft.
+        broad=re.fullmatch(r"(?:앞으로\s+)?([가-힣A-Za-z0-9 ]{1,60}?)\s*관련\s*공지(?:를|도)?\s*받고\s*싶(?:어|어요)[.!?]?",request.message.strip())
+        if (broad and len(value.proposed_changes)==1 and request.pending_proposal is None
+                and not request.unresolved_question and op.operation=="add"
+                and draft.polarity=="include" and draft.strength_intent=="unspecified"
+                and not re.search(r"그리고|기존|이전|그런|이런|같은|제외|필수|반드시",broad.group(1))):
+            text=broad.group(1).strip()+" 관련 공지"
         condition = ConditionDraft(scope=draft.scope, polarity=draft.polarity,
-                                   strength=strength, text=draft.text)
+                                   strength=strength, text=text)
         changes.append(ChangeOperation(operation=op.operation, target_condition_id=op.target_condition_id,
                                        condition=condition))
         label = LABELS[(condition.polarity, condition.strength)]

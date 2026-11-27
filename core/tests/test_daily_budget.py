@@ -102,3 +102,18 @@ def test_daily_limit_reasons_are_distinct(tmp_path):
         cost.reserve()
         with pytest.raises(BudgetExceeded,match="daily_cost_limit"):
             cost.reserve()
+
+
+def test_budget_ledger_separates_settled_and_unresolved_and_migrates(tmp_path):
+    import sqlite3
+    from app.llm.budget import PersistentDailyLedger
+    path=tmp_path/"old.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE daily_ai_budget(day TEXT PRIMARY KEY,attempts INTEGER,reserved INTEGER)")
+        db.execute("INSERT INTO daily_ai_budget VALUES('2026-11-27',1,405120)")
+    b=PersistentDailyLedger(5,2_000_000,str(path),"2026-11-27")
+    assert b.snapshot()["unresolved_micro_usd"]==405120
+    b.reserve()
+    b.settle(100,20)
+    assert b.snapshot()["settled_micro_usd"]==300
+    assert b.snapshot()["unresolved_micro_usd"]==405120

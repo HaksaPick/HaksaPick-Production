@@ -75,6 +75,7 @@ def inspect_output(value: DialogueInterpretation, request: DialogueRequest) -> t
             return DialogueInterpretation(decision="ask", assistant_message="어떤 공지인지 다시 알려주세요.",
                                           clarification="어떤 공지인지 다시 알려주세요."), "invalid_search_reference"
         fields.extend(term for group in plan.groups for term in group)
+        if plan.site_name: fields.append(plan.site_name)
     for field in fields:
         reason = _content_reason(field)
         if reason:

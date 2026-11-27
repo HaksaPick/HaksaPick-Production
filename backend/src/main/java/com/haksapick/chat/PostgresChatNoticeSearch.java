@@ -22,12 +22,13 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
     private final ObjectMapper json;
     private final int days;
     private final RecommendationResultStore results;
+    private final PreferenceService preferences;
     private final ObjectProvider<RecommendationIntegrationService> integration;
     PostgresChatNoticeSearch(NamedParameterJdbcTemplate db,RecommendationCoreClient core,ObjectMapper json,
-            RecommendationResultStore results,ObjectProvider<RecommendationIntegrationService> integration,
+            RecommendationResultStore results,PreferenceService preferences,ObjectProvider<RecommendationIntegrationService> integration,
             @Value("${haksapick.chat.search-lookback-days:90}") int days) {
         if (days<7 || days>365) throw new IllegalArgumentException("invalid_chat_search_window");
-        this.db=db; this.core=core; this.json=json; this.days=days; this.results=results; this.integration=integration;
+        this.db=db; this.core=core; this.json=json; this.days=days; this.results=results; this.preferences=preferences; this.integration=integration;
     }
 
     @Override public SearchResult search(String owner,SearchPlan plan,List<String> recentIds) {
@@ -145,9 +146,10 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         int cap="details".equals(plan.mode())?3:5;
         limited=limited || rows.size()>cap;
         List<String> focus=plan.groups().stream().flatMap(Collection::stream).toList();
+        AcademicProfile profile=Boolean.TRUE.equals(plan.eligibility_check())?preferences.read(owner).academic_profile():null;
         List<NoticeHit> hits=rows.stream().limit(cap).map(r->new NoticeHit(r.id(),r.title(),r.site_id(),
                 r.posted_at(),r.url(),("details".equals(plan.mode()) || Boolean.TRUE.equals(plan.eligibility_check()))
-                    ? NoticeSearchPresentation.evidence(r,Boolean.TRUE.equals(plan.eligibility_check()))
+                    ? NoticeSearchPresentation.evidence(r,Boolean.TRUE.equals(plan.eligibility_check()),profile)
                     : excerpt(NoticeSearchPresentation.cleanBody(r.title(),r.body()),focus,240),
                 sourceNames.get(r.id()),grouped.alternates().getOrDefault(r.id(),List.of()).stream().limit(5)
                     .map(a->new AlternateSource(sourceNames.get(a.id()),a.url())).toList())).toList();

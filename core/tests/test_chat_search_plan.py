@@ -151,3 +151,19 @@ def test_profile_edit_does_not_invoke_provider_or_change_conditions():
     result=route_grounded_search(DialogueRequest(message="내 학년을 2학년으로 변경해줘.",preference_version=0,notice_search_enabled=True))
     assert result.decision=="no_change" and "내 정보" in result.assistant_message
     assert not result.proposed_changes
+
+
+def test_explicit_robot_topic_does_not_inherit_old_internship_purpose():
+    from app.schemas.model_dialogue import ModelInterpretation
+    from app.dialogue.strength_policy import resolve_model_proposal
+    request=DialogueRequest(message="로봇 관련 공지를 받고싶어",preference_version=1,
+        confirmed_preferences={"conditions":[{"condition_id":"c","polarity":"include","text":"AI 인턴 모집"}]})
+    value=ModelInterpretation(topic="academic",decision="propose",assistant_message="제안해요.",
+        proposed_changes=[{"operation":"add","condition":{"polarity":"include","strength_intent":"unspecified","text":"로봇 관련 인턴 모집"}}])
+    assert resolve_model_proposal(request,value).proposed_changes[0].condition.text=="로봇 관련 공지"
+
+
+def test_unusual_topic_search_returns_grounded_plan():
+    from app.dialogue.notice_intent import route_grounded_search
+    response=route_grounded_search(DialogueRequest(message="화성 유인 우주선 조종사 모집 공지를 찾아줘.",preference_version=0,notice_search_enabled=True))
+    assert response.search_plan.groups==[["화성 유인 우주선 조종사","모집"]]

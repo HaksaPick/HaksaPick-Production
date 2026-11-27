@@ -166,7 +166,10 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
       }));
       if(active){sessionReady.current=true;setEntries(checked);saveChatSession(owner,checked);}
     }).catch(() => {
-      if (active) setLoadError('관심 조건을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+      if (active) {
+        setEntries(restored.map(e=>e.proposalStatus==='pending'?{...e,proposalStatus:'verification-needed' as const}:e));
+        setLoadError('관심 조건을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+      }
     }).finally(() => { if (active){sessionReady.current=true;setLoading(false);} });
     return () => { active = false; controller.abort(); requestAbort.current?.abort(); };
   }, [gateway,owner]);
@@ -174,7 +177,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
   useEffect(() => {
     // Scroll the message viewport only. scrollIntoView also scrolls outer ancestors.
     const viewport = chatScroll.current;
-    if (viewport && (entries.length || busy)) {
+    if (visible && viewport && (entries.length || busy)) {
       viewport.scrollTo({ top: viewport.scrollHeight,
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
@@ -329,6 +332,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
                 {entry.role === 'assistant' && <span className="hpc-mini-avatar" aria-hidden="true"><Sparkles size={13}/></span>}
                 <div className="hpc-message-body">
                   <div className="hpc-bubble">{entry.role==='assistant' ? entry.text.replace(/\*\*([^*\n]+)\*\*/g,'$1') : entry.text}</div>
+                  {entry.failed && !waitingForReply && <p className="hpc-message-hint">답변을 받지 못했어요. {entry.id===entries.at(-1)?.id && <button type="button" className="hpc-btn" disabled={!available} onClick={()=>void submit(entry.text)}>다시 시도</button>}</p>}
                   {entry.answer?.decision === 'ask' &&
                     <p className="hpc-message-hint"><CircleHelp size={15} aria-hidden="true"/> 조금 더 알려주세요. 관심 조건은 아직 바꾸지 않았어요.</p>}
                   {entry.answer?.search_result && <SearchCards result={entry.answer.search_result} busy={busy}

@@ -35,6 +35,7 @@ class LocalBudget:
         self.limit = micro_usd
         self.calls = 0
         self.reserved = 0
+        self.settled = 0
         self.lock = Lock()
 
     @classmethod
@@ -65,12 +66,15 @@ class LocalBudget:
         if not 0 <= input_tokens <= 200_000 or not 0 <= output_tokens <= max_output_tokens:
             return
         with self.lock:
-            self.reserved -= reservation - (input_tokens * 2 + output_tokens * 5)
+            cost = input_tokens * 2 + output_tokens * 5
+            self.reserved -= reservation - cost
+            self.settled += cost
 
     def snapshot(self):
         with self.lock:
             return {"attempts": self.calls, "max_calls": self.max_calls,
-                    "reserved_micro_usd": self.reserved, "budget_micro_usd": self.limit}
+                    "reserved_micro_usd": self.reserved, "budget_micro_usd": self.limit,
+                    "settled_micro_usd": self.settled, "unresolved_micro_usd": self.reserved-self.settled}
 
 class PersistentDailyLedger(LocalBudget):
     """Same reservation contract, durable on a single host across restarts/processes.
@@ -85,10 +89,15 @@ class PersistentDailyLedger(LocalBudget):
         self.day = day
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS daily_ai_budget (
                 day TEXT PRIMARY KEY, attempts INTEGER NOT NULL CHECK(attempts >= 0),
-                reserved INTEGER NOT NULL CHECK(reserved >= 0))""")
-            db.execute("INSERT OR IGNORE INTO daily_ai_budget VALUES (?, 0, 0)", (day,))
+                reserved INTEGER NOT NULL CHECK(reserved >= 0),
+                settled INTEGER NOT NULL DEFAULT 0 CHECK(settled >= 0))""")
+            # Legacy reservations cannot be reconstructed; retain them conservatively.
+            if "settled" not in {row[1] for row in db.execute("PRAGMA table_info(daily_ai_budget)")}:
+                db.execute("ALTER TABLE daily_ai_budget ADD COLUMN settled INTEGER NOT NULL DEFAULT 0 CHECK(settled >= 0)")
+            db.execute("INSERT OR IGNORE INTO daily_ai_budget(day,attempts,reserved,settled) VALUES (?, 0, 0, 0)", (day,))
 
     def _connect(self):
         return sqlite3.connect(self.path, timeout=10)
@@ -112,21 +121,23 @@ class PersistentDailyLedger(LocalBudget):
             return
         if not 0 <= input_tokens <= 200_000 or not 0 <= output_tokens <= max_output_tokens:
             return
-        refund = reservation - (input_tokens * 2 + output_tokens * 5)
+        cost = input_tokens * 2 + output_tokens * 5
+        refund = reservation - cost
         with closing(self._connect()) as db, db:
-            result = db.execute("""UPDATE daily_ai_budget SET reserved=reserved-?
-                WHERE day=? AND reserved>=?""", (refund, self.day, refund))
+            result = db.execute("""UPDATE daily_ai_budget SET reserved=reserved-?, settled=settled+?
+                WHERE day=? AND reserved-settled>=?""", (refund, cost, self.day, reservation))
             if result.rowcount != 1:
                 raise RuntimeError("budget_ledger_inconsistent")
 
     def snapshot(self):
         with closing(self._connect()) as db:
-            row = db.execute("SELECT attempts,reserved FROM daily_ai_budget WHERE day=?",
+            row = db.execute("SELECT attempts,reserved,settled FROM daily_ai_budget WHERE day=?",
                              (self.day,)).fetchone()
         if row is None:
             raise RuntimeError("budget_ledger_missing")
         return {"attempts": row[0], "max_calls": self.max_calls,
-                "reserved_micro_usd": row[1], "budget_micro_usd": self.limit}
+                "reserved_micro_usd": row[1], "budget_micro_usd": self.limit,
+                "settled_micro_usd": row[2], "unresolved_micro_usd": row[1]-row[2]}
 
 
 class DailyBudget:
