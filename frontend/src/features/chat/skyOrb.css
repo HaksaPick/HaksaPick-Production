@@ -1,0 +1,87 @@
+/*
+ * HaksaPick Particle Buddy: soft, round sky-blue pearls in 3D orbits.
+ * Canvas paints motion; CSS supplies a static fallback and shared-element
+ * page morph. No images, heavy 3D dependencies or external assets.
+ */
+.hpc-sky-orb {
+  --orb-size: 112px;
+  display: inline-block;
+  position: relative;
+  flex: 0 0 auto;
+  inline-size: var(--orb-size);
+  block-size: var(--orb-size);
+  border-radius: 50%;
+  overflow: visible;
+  isolation: isolate;
+  transform: translateZ(0);
+  pointer-events: none;
+  animation: hpc-orb-bob 5.8s ease-in-out infinite;
+}
+
+.hpc-sky-orb__fallback {
+  position: absolute;
+  left: 26%;
+  top: 26%;
+  width: 48%;
+  height: 48%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 24%,
+    #fff 0%, #e9faff 23%, #b8ecff 51%, #82cef6 79%, #62b5ee 100%);
+  box-shadow:
+    inset 2px 2px 6px rgba(255,255,255,.85),
+    inset -3px -4px 7px rgba(78,148,226,.16),
+    0 0 17px rgba(111,201,249,.23);
+}
+
+.hpc-sky-orb__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  background: transparent;
+}
+
+.hpc-sky-orb--launcher { --orb-size: 35px; }
+.hpc-sky-orb--hero { --orb-size: 112px; }
+.hpc-sky-orb--thinking { --orb-size: 62px; }
+
+.hpc-sky-orb--active {
+  animation-duration: 3.5s;
+}
+
+.hpc-sky-orb--active .hpc-sky-orb__fallback {
+  box-shadow:
+    inset 2px 2px 8px rgba(255,255,255,.95),
+    0 0 23px rgba(85,194,255,.42);
+}
+
+/* The same object changes size and position as the chat page opens. */
+.hpc-sky-orb--shared {
+  view-transition-name: haksapick-chat-orb;
+}
+
+@keyframes hpc-orb-bob {
+  0%, 100% { transform: translateY(1px) scale(1); }
+  40% { transform: translateY(-3px) scale(1.022); }
+  72% { transform: translateY(1px) scale(.992); }
+}
+
+::view-transition-group(haksapick-chat-orb),
+::view-transition-old(haksapick-chat-orb),
+::view-transition-new(haksapick-chat-orb) {
+  animation-duration: .7s;
+  animation-timing-function: cubic-bezier(.2,.72,.2,1);
+}
+
+/* Both the CSS bob and JS requestAnimationFrame loop honor user preferences. */
+@media (prefers-reduced-motion: reduce) {
+  .hpc-sky-orb { animation: none !important; }
+  ::view-transition-group(haksapick-chat-orb),
+  ::view-transition-old(haksapick-chat-orb),
+  ::view-transition-new(haksapick-chat-orb) { animation: none !important; }
+}
+
+@media (max-width: 580px) {
+  .hpc-sky-orb--hero { --orb-size: 96px; }
+}
