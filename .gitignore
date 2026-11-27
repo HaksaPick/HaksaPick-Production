@@ -27,3 +27,6 @@ Thumbs.db
 
 # Host-local operational state (no application data or secrets committed)
 .runtime/
+
+!/.env.host.example
+frontend/dist-local/

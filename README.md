@@ -82,21 +82,35 @@ core/       FastAPI 기반 대화·검색·추천 엔진
 
 ## 실행 방법
 
-### 실제 공유 Supabase 통합 실행 (Windows)
+### 관리자 설정 및 실제 공유 Supabase 통합 실행
 
-Java 17, Node.js 22, Python 3.11, Poetry. 처음 한 번만 `cd core; poetry install`, `cd ../frontend; npm ci`를 실행합니다.
+Java 17, Node.js 22, Python 3.11, Poetry가 필요합니다. 처음 한 번만 `cd core; poetry install`, `cd ../frontend; npm ci`를 실행합니다.
 
-루트에서 다음 명령을 실행합니다. 기존 B 개발 환경의 `B_JDBC_URL`, `B_DB_USER`, `B_DB_PASSWORD` 또는 `CAMPUS_DB_*`를 재사용합니다. 설정이 없다면 화면에서 입력하며 비밀번호/API 키는 숨김 입력입니다. 관리자 계정과 H2로는 실행되지 않습니다.
+저장소 루트에서 `.env.host.example`을 `.env.host`로 복사하고 관리자만 DB 접속 정보와 Claude API 키를 등록합니다. 이 파일은 Git에서 제외되며 브라우저나 다른 사용자의 PC에 배포하지 않습니다. 기존 B 환경변수도 재사용 가능하며 없는 비밀 값은 숨김 입력을 사용합니다.
 
 ```powershell
-# 실제 Supabase A/B/C 연결 및 rollback 검증만 (유료 호출 없음)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\start-production-integration.ps1 -SmokeOnly
+# 관리자 환경 설정 파일 생성 (최초 한 번)
+Copy-Item .env.host.example .env.host
+notepad .env.host
 
-# 실제 Supabase + Claude 채팅 (명시적으로 유료 호출 허용)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\start-production-integration.ps1 -PaidChat -DailyMaxCalls 10 -DailyBudgetUsd 1
+# 실제 Supabase A/B/C read/write/rollback (유료 호출 없음)
+python run_host.py --smoke-only
+
+# 실제 Claude 제안·승인·검색·추천·사용자 분리 (유료, 전용 test owner / rollback)
+python run_host.py --paid-smoke
+
+# 실제 공유 DB 및 Claude 채팅을 사용하는 빌드된 로컬 UI
+python run_host.py --paid-chat
+
+# 플랫폼에 배포할 기본 Frontend dist 및 Backend JAR (DB/키 불필요)
+python run_host.py --build-only
 ```
 
-스크립트는 공유 DB rollback 테스트가 통과하고 skip되지 않았을 때만 서버를 시작합니다. 실제 저장은 공유 DB에 유지됩니다. 주소: http://127.0.0.1:5175/tools/haksapick/. 로컬 실행은 `dev,supabase`이며 개발용 게스트 인증을 사용합니다. Claude를 끄고 연결만 확인하려면 `-PaidChat` 없이 실행합니다. 공유 추천 큐의 다른 사용자를 처리할 수 있으므로 로컬 추천 Worker는 실행하지 않습니다.
+기본 `python run_host.py`는 유료 호출 없이 실행합니다. Windows와 Linux에서 동일한 환경 변수와 실행 명령을 사용하며 필요한 서비스 포트는 .env.host에서 바꿀 수 있습니다. 기존 PowerShell 스크립트는 개발 서버 기반의 호환 실행 경로입니다.
+
+실행 시 공유 DB 테스트가 실제 통과하고 skip되지 않았는지 확인한 뒤 JAR와 별도 `frontend/dist-local` 빌드를 생성합니다. 세 프로세스와 HTTP 응답을 확인하며 로그는 `.runtime/*.log`에 기록됩니다. Ctrl+C로 이 실행에서 시작한 프로세스를 종료합니다. 기본 주소 http://127.0.0.1:5175/tools/haksapick/. `dist-local`은 명시적인 loopback 검증 전용이며 공개 배포할 수 없습니다. 기본 production `dist`는 기존 플랫폼 인증/응답 계약을 요구합니다.
+
+로컬 통합 실행은 `dev,supabase` 및 기존 개발용 게스트 인증이며 실제 공유 DB에 저장됩니다. 자동 추천 Worker는 다른 사용자의 공유 대기열까지 처리하지 않도록 꺼 둡니다. 유료 smoke는 실제 Core와 한 공지를 사용하며 알림은 실제 정책이 허용하는 경우에만 확인합니다. 이는 공유 Worker의 실제 비동기/after-commit 동작이나 플랫폼 인증 테스트를 대체하지 않습니다.
 
 DB는 기존 `haksapick_b` 제한 계정으로 Supabase direct 또는 session pooler(5432)에 TLS로 접속합니다. H2는 자동 회귀 테스트 또는 명시적인 `dev` 로컬 실험에만 사용하며 배포 통합 검증 결과로 인정하지 않습니다.
 
