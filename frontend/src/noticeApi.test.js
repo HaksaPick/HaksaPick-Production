@@ -53,9 +53,9 @@ test('공지 API의 목록 형식이 다르면 오류로 전달한다', async t 
 
 test('nextCursor가 있으면 더 있음으로 본다', async t => {
   const api = await startApi(t, 200, { items: [], totalCount: 0, nextCursor: '1' });
-  assert.deepEqual(await createNoticeService({ noticeApiUrl: api.url }).getNoticePage(), { items: [], hasMore: true });
+  assert.deepEqual(await createNoticeService({ noticeApiUrl: api.url }).getNoticePage(), { items: [], hasMore: true,nextCursor:'1',totalCount:0 });
   const last = await startApi(t, 200, { items: [], totalCount: 0, nextCursor: null });
-  assert.deepEqual(await createNoticeService({ noticeApiUrl: last.url }).getNoticePage(), { items: [], hasMore: false });
+  assert.deepEqual(await createNoticeService({ noticeApiUrl: last.url }).getNoticePage(), { items: [], hasMore: false,nextCursor:null,totalCount:0 });
 });
 
 test('추천 계산 요청은 공지 주소 아래 refresh로 POST한다', async t => {

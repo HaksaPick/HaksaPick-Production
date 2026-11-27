@@ -56,13 +56,13 @@ export function createGuestSession({ development = false, tokenProvider, respons
           if (!accessToken?.trim()) throw Error('Host token provider returned an empty access token.');
           response = await getIdentity();
         }
-        const identity = await readResponse(response, adapter(), '사용자 확인에 실패했어요.') as { userId?: unknown };
+        const identity = await readResponse(response, adapter(), '사용자를 확인하지 못했어요. 다시 시도해 주세요.') as { userId?: unknown };
         if (typeof identity?.userId !== 'string' || !identity.userId) throw Error('사용자 응답 형식이 올바르지 않아요.');
         return accept({ accessToken, userId: identity.userId });
       }
       const response = await fetchApi(sessionApiUrl, { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
       const session = await readResponse(response, responseAdapter ?? developmentResponseAdapter,
-        '사용자 연결을 확인하지 못했어요.') as { accessToken?: unknown; userId?: unknown; expiresAt?: unknown; guest?: unknown };
+        '사용자 연결을 확인하지 못했어요. 다시 시도해 주세요.') as { accessToken?: unknown; userId?: unknown; expiresAt?: unknown; guest?: unknown };
       if (typeof session?.accessToken !== 'string' || !session.accessToken
         || typeof session.userId !== 'string' || !session.userId || session.guest !== true
         || typeof session.expiresAt !== 'string' || !Number.isFinite(Date.parse(session.expiresAt))
@@ -93,7 +93,7 @@ export function createGuestSession({ development = false, tokenProvider, respons
       const mutation = !['GET', 'HEAD', 'OPTIONS'].includes((options.method ?? 'GET').toUpperCase());
       const initial = await load();
       if (startedInvalidation !== invalidation || (mutation && knownUser !== undefined && startedIn !== generation)) {
-        throw Error('사용자가 변경되어 읽음 요청을 다시 확인해야 해요.');
+        throw Error('사용자가 변경되어 요청을 다시 확인해야 해요.');
       }
       const response = await send(url, options, initial);
       if (startedInvalidation !== invalidation || initial.userId !== userId) {
@@ -107,7 +107,7 @@ export function createGuestSession({ development = false, tokenProvider, respons
       if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       // Never replay a mutation under a replacement subject. The UI clears and reloads.
       if (mutation && initial.userId !== renewed.userId) {
-        throw Error('사용자가 변경되어 읽음 요청을 다시 확인해야 해요.');
+        throw Error('사용자가 변경되어 요청을 다시 확인해야 해요.');
       }
       const retried = await send(url, options, renewed);
       if (startedInvalidation !== invalidation || renewed.userId !== userId) {

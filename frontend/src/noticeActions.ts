@@ -1,7 +1,7 @@
 import type { Notice, NoticeFeedback, NoticePage, Notification, NoticeService, ReadResult } from './types';
 export function createNoticeActions(service: NoticeService, {
-  setNotices, setAlerts, setStatus, setMessage, setSyncError = () => {}, setNoticesHasMore = () => {},
-}: { setNotices: (value: Notice[]) => void; setAlerts: (value: Notification[]) => void; setStatus: (value: string) => void; setMessage: (value: string) => void; setSyncError?: (value: string) => void; setNoticesHasMore?: (value: boolean) => void }) {
+  setNotices, setAlerts, setStatus, setMessage, setSyncError = () => {}, setNoticesHasMore = () => {}, setNoticesTotal=()=>{},
+}: { setNotices: (value: Notice[]) => void; setAlerts: (value: Notification[]) => void; setStatus: (value: string) => void; setMessage: (value: string) => void; setSyncError?: (value: string) => void; setNoticesHasMore?: (value: boolean) => void;setNoticesTotal?:(value:number|undefined)=>void }) {
   let alertsRequest = 0;
   let noticesRequest = 0;
   let readRequest = 0;
@@ -10,6 +10,7 @@ export function createNoticeActions(service: NoticeService, {
   let lifecycle = 0;
   let loading = false;
   let loadRequest = 0;
+  let loaded:NoticePage={items:[],hasMore:false};
 
   async function fetchNotices(): Promise<NoticePage> {
     if (service.getNoticePage) return await service.getNoticePage();
@@ -17,8 +18,8 @@ export function createNoticeActions(service: NoticeService, {
   }
 
   function applyNotices(page: NoticePage) {
-    setNotices(page.items);
-    setNoticesHasMore(page.hasMore);
+    loaded=page;setNotices(page.items);
+    setNoticesHasMore(page.hasMore);setNoticesTotal(page.totalCount);
   }
 
   async function load() {
@@ -45,6 +46,22 @@ export function createNoticeActions(service: NoticeService, {
     }
   }
 
+  async function loadMore() {
+    if(loading || !loaded.nextCursor || !service.getNoticePage)return false;
+    const request=++noticesRequest,startedIn=lifecycle,previous=loaded;
+    try {
+      const next=await service.getNoticePage(previous.nextCursor!);
+      if(request!==noticesRequest || startedIn!==lifecycle)return false;
+      const byId=new Map(previous.items.map(n=>[n.id,n]));
+      next.items.forEach(n=>byId.set(n.id,n));
+      applyNotices({...next,items:[...byId.values()]});
+      return true;
+    }catch{
+      if(request===noticesRequest&&startedIn===lifecycle)setSyncError('공지를 더 불러오지 못했어요. 다시 시도해 주세요.');
+      return false;
+    }
+  }
+
   async function refreshAlerts(background = false) {
     const request = ++alertsRequest;
     try {
@@ -60,7 +77,7 @@ export function createNoticeActions(service: NoticeService, {
     } catch {
       if (request === alertsRequest) {
         if (background) {
-          setSyncError('알림 갱신에 실패했어요. 현재 목록은 이전 조회 결과예요. 다시 갱신해 주세요.');
+          setSyncError('새 알림을 불러오지 못했어요. 이전 목록을 보여드리고 있어요.');
         } else {
           setStatus('error');
           setMessage('최신 알림 상태를 확인하지 못했어요. 다시 불러와 주세요.');
@@ -85,7 +102,7 @@ export function createNoticeActions(service: NoticeService, {
       return true;
     } catch {
       if (request === noticesRequest && startedIn === lifecycle) {
-        setSyncError('맞춤 공지 갱신에 실패했어요. 현재 목록은 이전 조회 결과예요. 다시 갱신해 주세요.');
+        setSyncError('새 공지를 불러오지 못했어요. 이전 목록을 보여드리고 있어요.');
       }
       return false;
     }
@@ -127,18 +144,19 @@ export function createNoticeActions(service: NoticeService, {
     const applied = await refreshAlerts();
     if (!applied || request !== readRequest) return;
     if (writeFailed) {
-      setMessage('읽음 요청의 성공 여부를 확인하지 못했어요. 갱신된 상태를 확인하고 다시 시도해 주세요.');
+      setMessage('읽음으로 표시됐는지 확인하지 못했어요. 목록을 다시 확인해 주세요.');
     } else if (result && result.updatedCount !== 0) {
       setMessage(result.persisted
-        ? '알림을 읽음 처리했어요.'
-        : '읽음 처리했지만 브라우저 저장이 차단되어 재접속 시 유지되지 않을 수 있어요.');
+        ? '알림을 읽음으로 표시했어요.'
+        : '읽음으로 표시했지만 브라우저 저장이 차단됐어요. 다시 접속하면 표시가 달라질 수 있어요.');
     }
   }
 
   /** 서비스 진입 시 한 번 추천 계산을 요청한다. 결과는 기다리지 않고 실패해도 화면에 알리지 않는다. */
   async function requestRecommendations() {
     try {
-      await service.requestRecommendationRefresh?.();
+      if(!service.requestRecommendationRefresh)return false;
+      await service.requestRecommendationRefresh();
       return true;
     } catch {
       return false;
@@ -152,7 +170,7 @@ export function createNoticeActions(service: NoticeService, {
     try {
       await service.setNoticeFeedback?.(noticeId, feedback);
     } catch {
-      if (startedIn === lifecycle) setMessage('피드백을 저장하지 못했어요. 다시 시도해 주세요.');
+      if (startedIn === lifecycle) setMessage('의견을 저장하지 못했어요. 다시 시도해 주세요.');
       return false;
     }
     if (startedIn !== lifecycle) return false;
@@ -165,6 +183,7 @@ export function createNoticeActions(service: NoticeService, {
     read,
     refresh,
     refreshNotices,
+    loadMore,
     setFeedback,
     requestRecommendations,
     cancel() {
@@ -173,6 +192,7 @@ export function createNoticeActions(service: NoticeService, {
       noticesRequest += 1;
       readRequest += 1;
       loadRequest += 1;
+      loaded={items:[],hasMore:false};
       loading = false;
       refreshPending = false;
     },

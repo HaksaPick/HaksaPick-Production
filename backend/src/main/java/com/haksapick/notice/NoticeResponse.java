@@ -17,8 +17,16 @@ public record NoticeResponse(
         String reason,
         List<String> tags,
         String noticeVersion,
-        String myFeedback
+        String myFeedback,
+        String bucket,
+        List<String> checkItems,
+        String deadline,
+        String originalBucket
 ) {
+    public NoticeResponse(String id,String title,String category,String department,String publishedAt,
+            String sourceUrl,String reason,List<String> tags,String noticeVersion,String myFeedback) {
+        this(id,title,category,department,publishedAt,sourceUrl,reason,tags,noticeVersion,myFeedback,null,null,null,null);
+    }
     public NoticeResponse(String id, String title, String category, String department, String publishedAt,
             String sourceUrl, String reason, List<String> tags) {
         this(id, title, category, department, publishedAt, sourceUrl, reason, tags, null, null);
@@ -26,6 +34,6 @@ public record NoticeResponse(
 
     public NoticeResponse withMyFeedback(String feedback) {
         return new NoticeResponse(id, title, category, department, publishedAt, sourceUrl, reason, tags,
-                noticeVersion, feedback);
+                noticeVersion, feedback,bucket,checkItems,deadline,originalBucket);
     }
 }

@@ -1,3 +1,4 @@
+import { localIntegration } from './runtimeMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { createNoticeService } from './noticeService.ts';
 import { createNoticeActions } from './noticeActions.ts';
@@ -10,12 +11,17 @@ import { PageLink, type PageProps } from './components/common.tsx';
 import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { NoticesPage } from './pages/NoticesPage.tsx';
 import { PreferencesPage } from './pages/PreferencesPage.tsx';
+import { LoadState } from './components/common.tsx';
+import { clearChatSession } from './features/chat/chatSession.ts';
+import { createHttpChatGateway, type ConfirmedSnapshot } from './features/chat/chatApi.ts';
+import { ProfileOnboarding, ProfileDrawer } from './features/chat/ProfileOnboarding.tsx';
+import { hasAcademicProfile, newerSnapshot, readProfileDismissal, rememberProfileDismissal } from './features/chat/profileOnboardingState.ts';
 
 /** 상단 메뉴. 새 화면은 여기와 아래 render의 분기에 추가한다. */
 const PAGES: { page: Page; label: string }[] = [
   { page: 'notifications', label: '알림' },
   { page: 'notices', label: '맞춤 공지' },
-  { page: 'preferences', label: '관심 조건' },
+  { page: 'preferences', label: '채팅' },
 ];
 
 /**
@@ -29,11 +35,12 @@ export default function App() {
   const pendingRef = useRef(new Set<string>());
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [session] = useState(() => createGuestSession({
-    development: import.meta.env.DEV,
+    development: localIntegration,
     tokenProvider: window.haksapickHost?.tokenProvider,
     responseAdapter: window.haksapickHost?.responseAdapter,
     onIdentityChange(id) {
       const changed = identityRef.current !== undefined && identityRef.current !== id;
+      if(changed && identityRef.current)clearChatSession(identityRef.current);
       identityRef.current = id;
       setGuestUserId(id);
       if (changed) {
@@ -44,21 +51,34 @@ export default function App() {
       }
     },
   }));
+  const [profileState,setProfileState]=useState<{owner:string;snapshot:ConfirmedSnapshot}|null>(null);
+  const [profileError,setProfileError]=useState(false);
+  const [profileRetry,setProfileRetry]=useState(0);
+  const profileSaveAbort=useRef<AbortController|null>(null);
+  const [profileOpen,setProfileOpen]=useState(false);
+  const [dismissedOwner,setDismissedOwner]=useState<string|null>(null);
+  const [chatBusy,setChatBusy]=useState(false);
+  const [gateway]=useState(()=>createHttpChatGateway({
+    requestApi:session.request,
+    unwrap:body=>resolveResponseAdapter(localIntegration,window.haksapickHost?.responseAdapter).unwrap(body),
+  }));
+  const profile=profileState?.owner===guestUserId?profileState?.snapshot:null;
   const [service] = useState(() => createNoticeService({
     requestApi: session.request,
-    responseAdapter: resolveResponseAdapter(import.meta.env.DEV, window.haksapickHost?.responseAdapter),
-    scenario: new URLSearchParams(location.search).get('scenario') ?? 'normal',
+    responseAdapter: resolveResponseAdapter(localIntegration, window.haksapickHost?.responseAdapter),
+    scenario: import.meta.env.DEV ? new URLSearchParams(location.search).get('scenario') ?? 'normal' : 'normal',
   }));
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   const [notices, setNotices] = useState<Notice[]>([]);
   const [noticesHasMore, setNoticesHasMore] = useState(false);
+  const [noticesTotal,setNoticesTotal]=useState<number|undefined>();
   const [alerts, setAlerts] = useState<Notification[]>([]);
   const [status, setStatus] = useState('loading');
   const [message, setMessage] = useState('');
   const [syncError, setSyncError] = useState('');
   const [connectionState, setConnectionState] = useState('connecting');
   const [actions] = useState(() => createNoticeActions(service, {
-    setNotices, setAlerts, setStatus, setMessage, setSyncError, setNoticesHasMore,
+    setNotices, setAlerts, setStatus, setMessage, setSyncError, setNoticesHasMore, setNoticesTotal,
   }));
   const recommendationRequestedFor = useRef<string | null>(null);
   actionsRef.current = actions;
@@ -66,7 +86,9 @@ export default function App() {
   const focusOnPageChange = useRef(false);
 
   function clearUserState() {
-    setNotices([]); setNoticesHasMore(false); setAlerts([]); setMessage(''); setSyncError('');
+    setNotices([]); setNoticesHasMore(false); setNoticesTotal(undefined); setAlerts([]); setMessage(''); setSyncError('');
+    profileSaveAbort.current?.abort();setProfileState(null);setProfileError(false);recommendationRequestedFor.current=null;
+    setProfileOpen(false);setDismissedOwner(null);setChatBusy(false);
     pendingRef.current = new Set();
     setPending(new Set());
   }
@@ -76,6 +98,7 @@ export default function App() {
     return actions.cancel;
   }, []);
   useEffect(() => window.haksapickHost?.subscribeAuthChange(() => {
+    if(identityRef.current)clearChatSession(identityRef.current);
     session.invalidate();
     actions.cancel();
     clearUserState();
@@ -87,13 +110,30 @@ export default function App() {
       return startNotificationEvents(actions.refresh, setConnectionState, { request: session.request });
     }
   }, [actions, status, guestUserId, session]);
+  useEffect(()=>{
+    if(!guestUserId)return;
+    const owner=guestUserId;
+    const controller=new AbortController();
+    setProfileError(false);
+    setDismissedOwner(readProfileDismissal(owner) ? owner : null);
+    gateway.getPreferences(controller.signal).then(snapshot=>{
+      if(!controller.signal.aborted && identityRef.current===owner)setProfileState(prev=>({owner,snapshot:newerSnapshot(prev?.owner===owner?prev.snapshot:null,snapshot)}));
+    }).catch(()=>{if(!controller.signal.aborted && identityRef.current===owner)setProfileError(true);});
+    return ()=>{controller.abort();profileSaveAbort.current?.abort();};
+  },[guestUserId,gateway,profileRetry]);
   useEffect(() => {
-    // 서비스 진입 시 사용자마다 한 번 추천 계산을 요청한다. 재연결·읽음·화면 이동에서는 다시 요청하지 않는다.
-    if (status === 'ready' && guestUserId && recommendationRequestedFor.current !== guestUserId) {
+    // 학적 정보는 선택 사항. 기존 관심 조건 또는 학적 정보가 있으면 진입 시 한 번 계산 요청.
+    // 신규 빈 상태에서는 요청하지 않는다. 이후 승인/학적 저장 시 Backend가 직접 enqueue한다.
+    if (status === 'ready' && guestUserId && profile && recommendationRequestedFor.current !== guestUserId) {
       recommendationRequestedFor.current = guestUserId;
-      void actions.requestRecommendations();
+      if (profile.conditions.length || hasAcademicProfile(profile.academic_profile)) void actions.requestRecommendations();
     }
-  }, [actions, status, guestUserId]);
+  }, [actions, status, guestUserId,profile]);
+  function dismissProfileIntro() {
+    if (!guestUserId) return;
+    rememberProfileDismissal(guestUserId);
+    setDismissedOwner(guestUserId);
+  }
   useEffect(() => {
     // 맞춤 공지 화면을 열 때마다 목록을 다시 읽는다(실시간 신호가 오지 않는 변경 대비).
     if (route.page === 'notices' && status === 'ready') void actions.refreshNotices();
@@ -139,12 +179,12 @@ export default function App() {
       {syncError && (
         <div className="hw-banner hw-banner-error" role="alert">
           <p><strong>{syncError}</strong></p>
-          <button className="hw-button" onClick={() => actions.refresh()}>다시 갱신</button>
+          <button className="hw-button" onClick={() => actions.refresh()}>다시 불러오기</button>
         </div>
       )}
       {ready && connectionState === 'reconnecting' && (
         <div className="hw-banner" role="status">
-          <p>실시간 알림 연결을 다시 시도하고 있어요.</p>
+          <p>알림 연결을 다시 시도하고 있어요.</p>
           <button className="hw-button" onClick={() => actions.refresh()}>새로고침</button>
         </div>
       )}
@@ -152,7 +192,7 @@ export default function App() {
     </>
   );
   const pageProps: PageProps = {
-    route, status, ready, headingRef, go, navLink, readOnce, pending, load: actions.load, banners,
+    route, status, ready, headingRef, go, navLink, readOnce, pending, load: actions.load, banners, conditions:profile?.conditions,
   };
   const badge = ready ? badgeText(unread) : '';
 
@@ -173,21 +213,56 @@ export default function App() {
               )}
             </a>
           ))}
+          {ready && guestUserId && <button className="hw-profile-trigger" type="button" onClick={()=>setProfileOpen(true)}
+            disabled={chatBusy} aria-haspopup="dialog" aria-expanded={profileOpen}>
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1.5a7.5 7.5 0 0 1 15 0V20"/></svg>
+            <span>내 정보</span>
+          </button>}
         </nav>
       </header>
       <main id="hw-main">
+        {ready && guestUserId && profile && !hasAcademicProfile(profile.academic_profile) && dismissedOwner!==guestUserId && route.page!=='preferences' &&
+          <ProfileOnboarding onOpen={()=>setProfileOpen(true)} onDismiss={dismissProfileIntro}/>}
         {route.page === 'notifications' ? (
           <NotificationsPage {...pageProps} alerts={alerts} read={id => actions.read(id)} />
         ) : route.page === 'notices' ? (
-          <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore}
+          <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore} totalCount={noticesTotal}
+            loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner)setMessage(ok?'새 추천을 요청했어요. 결과가 준비되면 목록에 표시돼요.':'추천을 요청하지 못했어요. 다시 시도해 주세요.');}}
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
-        ) : <PreferencesPage {...pageProps} />}
+        ) : null}
+        {route.page==='preferences' && !ready && <LoadState status={status} load={actions.load}/>}
+        {ready && guestUserId && <div hidden={route.page!=='preferences'}><PreferencesPage {...pageProps} key={guestUserId} owner={guestUserId} visible={route.page==='preferences'} gateway={gateway} externalSnapshot={profile??null} onEditProfile={()=>setProfileOpen(true)}
+            onActivityChange={setChatBusy} profileOpen={profileOpen}
+            onSnapshot={snapshot=>{
+              if(guestUserId && identityRef.current===guestUserId){
+                setProfileError(false);
+                setProfileState(prev=>({owner:guestUserId,snapshot:newerSnapshot(prev?.owner===guestUserId?prev.snapshot:null,snapshot)}));
+              }
+            }}/></div>}
+        {profileOpen && ready && guestUserId && <ProfileDrawer key={guestUserId}
+          snapshot={profile??null} error={profileError} onRetry={()=>setProfileRetry(v=>v+1)}
+          onDismiss={()=>setProfileOpen(false)} onSkip={dismissProfileIntro}
+          save={async value=>{
+            if(!profile || chatBusy) throw Error('정보를 다시 불러와 주세요.');
+            const owner=guestUserId;
+            const controller=new AbortController();
+            profileSaveAbort.current=controller;
+            try {
+              const snapshot=await gateway.saveProfile!(profile.preference_version,value,controller.signal);
+              if(!controller.signal.aborted && identityRef.current===owner){
+                setProfileState(prev=>({owner,snapshot:newerSnapshot(prev?.owner===owner?prev.snapshot:null,snapshot)}));
+                dismissProfileIntro();
+                setProfileOpen(false);
+              }
+            } finally {if(profileSaveAbort.current===controller)profileSaveAbort.current=null;}
+          }}/>}
+
       </main>
       <footer className="hw-footer">
-        <p>학교 게시판의 공지를 관심 조건에 맞춰 모아봅니다.</p>
+        <p>관심 있는 학교 소식을 한곳에서 만나보세요.</p>
         {import.meta.env.DEV && (
-          <p>개발용 게스트로 이용 중이에요. 공지는 예시 데이터이며 알림과 읽음 기록은 서버에 저장돼요. 연결 쿠키를 지우면 새 게스트로 시작해요.</p>
+          <p>개발 환경이에요. 연결된 데이터 소스에 따라 공지 목록이 달라질 수 있어요.</p>
         )}
       </footer>
     </div>
