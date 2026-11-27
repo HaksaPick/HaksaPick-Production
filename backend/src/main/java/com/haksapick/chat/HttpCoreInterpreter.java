@@ -27,7 +27,7 @@ public class HttpCoreInterpreter implements CoreInterpreter {
                                @Value("${haksapick.core.token:}") String token) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
-        factory.setReadTimeout(Duration.ofSeconds(25)); // Core provider timeout is 20s
+        factory.setReadTimeout(Duration.ofSeconds(50)); // At most two 20s provider attempts for structured output
         this.client = RestClient.builder().requestFactory(factory).build();
         this.url = url;
         this.token = token;
