@@ -1,4 +1,5 @@
 import os
+from argparse import Namespace
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,6 +8,15 @@ import run_host
 
 
 class HostConfigTest(unittest.TestCase):
+    def test_paid_integration_requires_explicit_guest(self):
+        owner = "89caaadd-1f2a-4ae1-9147-1f476339c29e"
+        self.assertEqual(run_host.integration_owner(Namespace(paid_integration=True, test_owner=owner)), owner)
+        self.assertIsNone(run_host.integration_owner(Namespace(paid_integration=False, test_owner=None)))
+        for enabled, value in ((True, None), (True, ""), (True, "demo-user"),
+                               (True, "*"), (False, owner)):
+            with self.assertRaises(ValueError):
+                run_host.integration_owner(Namespace(paid_integration=enabled, test_owner=value))
+
     def test_config_no_execution_and_no_duplicate_keys(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / ".env.host"

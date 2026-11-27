@@ -31,6 +31,8 @@ class RecommendationWorker {
     private final String revision;
     private final int lookbackDays, dailyLimit;
     private final boolean deferLexicalMisses;
+    private static final int SCOPED_ATTEMPT_LIMIT=5;
+    private int scopedAttempts;
 
     RecommendationWorker(RecommendationWorkStore jobs, PreferenceService preferences, RecommendationCoreClient core,
                          RecommendationExecutionService execution, ObjectMapper json,
@@ -48,6 +50,7 @@ class RecommendationWorker {
 
     @Scheduled(fixedDelayString="${haksapick.recommendation.worker-delay-ms:5000}",scheduler="bRecommendationScheduler")
     void tick() {
+        if (jobs.scoped() && scopedAttempts>=SCOPED_ATTEMPT_LIMIT) return;
         try { jobs.claim(dailyLimit).ifPresent(this::process); }
         catch (RuntimeException ex) { LOG.warn("recommendation_queue_tick_failed type={}",ex.getClass().getSimpleName()); }
     }
@@ -94,6 +97,7 @@ class RecommendationWorker {
                 jobs.finish(claim,true,"daily_budget_exhausted",300);
                 return;
             }
+            if (jobs.scoped()) scopedAttempts++;
             var result=execution.execute(claim.owner(),new AuthorizedNotices(List.of(next.site_id()),List.of(next)),
                     snapshot,claim);
             LOG.info("recommendation_worker_batch status={} succeeded={} failed={}",

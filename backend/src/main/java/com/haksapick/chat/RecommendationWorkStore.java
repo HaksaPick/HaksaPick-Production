@@ -6,6 +6,7 @@ import java.time.*;
 import java.util.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -20,6 +21,10 @@ import org.springframework.web.server.ResponseStatusException;
 class RecommendationWorkStore {
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate named;
+    @Value("${haksapick.recommendation.test-owner:}")
+    private String testOwner="";
+
+    boolean scoped() { return !testOwner.isEmpty(); }
     RecommendationWorkStore(JdbcTemplate db) {
         this.db = db;
         this.named = new NamedParameterJdbcTemplate(db);
@@ -63,6 +68,7 @@ class RecommendationWorkStore {
     /** Bounded periodic recovery: only owners not checked in the last six hours. */
     @Transactional
     int recover() {
+        if (scoped()) return 0;
         return db.update("""
             INSERT INTO public.b_recommendation_job(owner_id)
             SELECT l.owner_id FROM public.b_user_preference l
@@ -89,8 +95,9 @@ class RecommendationWorkStore {
             SELECT owner_id,generation,attempts FROM public.b_recommendation_job
             WHERE generation>completed_generation AND available_at<=now()
               AND (lease_until IS NULL OR lease_until<=now())
+              AND (CAST(? AS text)='' OR owner_id=?)
             ORDER BY available_at,owner_id LIMIT 1 FOR UPDATE SKIP LOCKED
-            """,(rs,i)->new Claim(rs.getString(1),rs.getLong(2),token,rs.getInt(3)));
+            """,(rs,i)->new Claim(rs.getString(1),rs.getLong(2),token,rs.getInt(3)),testOwner,testOwner);
         if (rows.isEmpty()) {
             releaseGate(token);
             return Optional.empty();
@@ -359,8 +366,9 @@ class RecommendationWorkStore {
         List<Delivery> rows=db.query("""
             SELECT id,owner_id,notice_id,result_id,attempts FROM public.b_recommendation_outbox
             WHERE state='pending' AND available_at<=now() AND (lease_until IS NULL OR lease_until<=now())
+              AND (CAST(? AS text)='' OR owner_id=?)
             ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
-            """,(rs,i)->new Delivery(rs.getString(1),rs.getString(2),rs.getLong(3),rs.getString(4),token,rs.getInt(5)));
+            """,(rs,i)->new Delivery(rs.getString(1),rs.getString(2),rs.getLong(3),rs.getString(4),token,rs.getInt(5)),testOwner,testOwner);
         if (rows.isEmpty()) return Optional.empty();
         Delivery d=rows.get(0);
         db.update("UPDATE public.b_recommendation_outbox SET lease_token=?,lease_until=now()+interval '1 minute' WHERE id=?",token,d.id());
