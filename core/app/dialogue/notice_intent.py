@@ -67,6 +67,9 @@ def route_grounded_search(request: DialogueRequest) -> DialogueInterpretation | 
         topic=match.group(1)
         if re.fullmatch(r"[가-힣A-Za-z0-9 ]+",topic) and not _CHANGE.search(topic):
             return lookup(SearchPlan(mode="search",groups=[[topic,"모집"]]))
+    if match:=re.fullmatch(r"(첫\s*번째|두\s*번째|세\s*번째|네\s*번째|다섯\s*번째)\s*공지의?\s*지원\s*자격과\s*신청\s*방법을\s*자세히\s*알려줘",message):
+        number=["첫번째","두번째","세번째","네번째","다섯번째"].index(re.sub(r"\s+","",match.group(1)))
+        return lookup(SearchPlan(mode="details",notice_ids=[ids[number]],groups=[["지원 자격"],["신청 방법"]])) if len(ids)>number else clarify()
     if match := _DETAIL_ID.fullmatch(message):
         notice_id = match.group(1)
         return lookup(SearchPlan(mode="details", notice_ids=[notice_id])) if notice_id in ids and 0 < int(notice_id) <= 9223372036854775807 else clarify()

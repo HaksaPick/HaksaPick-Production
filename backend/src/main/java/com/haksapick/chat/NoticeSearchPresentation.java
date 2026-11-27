@@ -68,10 +68,15 @@ final class NoticeSearchPresentation {
     static boolean relevant(NoticeRow row,List<List<String>> groups) {
         String title=row.title().toLowerCase(Locale.ROOT);
         String body=cleanBody(row.title(),row.body()).toLowerCase(Locale.ROOT);
+        // Preserve independent OR alternatives; one restrictive group must not veto another.
+        return groups.stream().anyMatch(group->relevantGroup(title,body,group));
+    }
+    private static boolean relevantGroup(String title,String body,List<String> group) {
+        if(!group.stream().allMatch(t->(title+"\n"+body).contains(t.strip().toLowerCase(Locale.ROOT))))return false;
         // Only apply narrowly identified topic gates, rather than a universal title-only rule.
-        boolean ai=groups.stream().flatMap(Collection::stream).map(t->t.toLowerCase(Locale.ROOT))
+        boolean ai=group.stream().map(t->t.toLowerCase(Locale.ROOT))
                 .anyMatch(t->Set.of("ai","인공지능","llm","컴퓨터비전","머신러닝","딥러닝").contains(t));
-        boolean internship=groups.stream().flatMap(Collection::stream).anyMatch(t->t.contains("인턴")||t.contains("현장실습"));
+        boolean internship=group.stream().anyMatch(t->t.contains("인턴")||t.contains("현장실습"));
         if(internship && !title.matches(".*(인턴|현장실습|internship).*")
                 && !body.matches("(?s).*(인턴(?:십)?|현장실습)\\s*(참가학생|참여학생|지원자|학생|인원|모집|선발|채용).*")) return false;
         if(ai && internship) {
@@ -82,7 +87,7 @@ final class NoticeSearchPresentation {
                 .anyMatch(line->line.matches("(?i).*(ai\\s*개발|인공지능\\s*(개발|연구)|머신러닝|딥러닝|컴퓨터비전|llm\\s*(개발|연구)|ai-sw).*"));
             if(!topic) return false;
         }
-        boolean sports=groups.stream().flatMap(Collection::stream)
+        boolean sports=group.stream()
             .anyMatch(t->t.contains("운동")||t.contains("체육")||t.contains("스포츠")||t.contains("필라테스"));
         if(sports && !(title.matches(".*(운동|체육|스포츠|필라테스|헬스|요가|테니스|수영|축구|농구).*")
                 || body.matches("(?s).*(운동|체육|스포츠|필라테스|헬스|요가|테니스|수영|축구|농구)\\s*(프로그램|강좌|수업|교실|강습|참가|모집).*"))) return false;
@@ -95,11 +100,14 @@ final class NoticeSearchPresentation {
         var fields=eligibility?List.of("지원 대상","지원 자격","신청 기간"):List.of("지원 자격","신청 방법","신청 기간");
         var terms=eligibility?List.of(List.of("지원자격","지원 자격","대상","학부","재학"),List.of("자격","학년","성적","학점"),List.of("신청기간","신청 기간","마감","접수")):
             List.of(List.of("지원자격","지원 자격","대상","학년"),List.of("신청방법","신청 방법","접수","제출","신청서"),List.of("신청기간","신청 기간","마감","모집기간"));
+        boolean anyEvidence=false;
         for(int i=0;i<fields.size();i++) {
             var words=terms.get(i);
             boolean found=words.stream().anyMatch(body::contains);
+            anyEvidence|=found;
             parts.add(fields.get(i)+": "+(found?PostgresChatNoticeSearch.excerpt(body,words,230):"원문에서 별도 확인 필요"));
         }
+        if(!anyEvidence)parts.add("원문 일부: "+PostgresChatNoticeSearch.excerpt(body,List.of(),160));
         if(eligibility) {
             String note="지원 가능 여부: 확인 필요";
             if(profile!=null && profile.year()!=null) {

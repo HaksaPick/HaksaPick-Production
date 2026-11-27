@@ -56,4 +56,20 @@ class IntegratedChatHttpTest {
                 .andExpect(status().isForbidden());
         }
     }
+
+    @Test void pendingProposalReadRequiresCurrentOwnerAndVersion() throws Exception {
+        String alice=UUID.randomUUID().toString(),bob=UUID.randomUUID().toString();
+        when(core.interpret(any())).thenReturn(new CoreReply("propose","검토해 주세요.",
+            List.of(new Operation("add",null,new Draft("notices","include","preferred","장학금"))),null,"trace"));
+        var response=mvc.perform(as(alice,post(BASE+"/chat").contentType("application/json")
+            .content("{\"message\":\"장학금 공지를 받고 싶어\",\"recent_history\":[]}")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String id=new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).path("data").path("proposal_id").asText();
+        org.junit.jupiter.api.Assertions.assertFalse(id.isBlank());
+        mvc.perform(as(alice,get(BASE+"/proposals/"+id))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.operations[0].condition.text").value("장학금"));
+        mvc.perform(as(bob,get(BASE+"/proposals/"+id))).andExpect(status().isNotFound());
+        mvc.perform(as(alice,post(BASE+"/proposals/"+id+"/approve"))).andExpect(status().isOk());
+        mvc.perform(as(alice,get(BASE+"/proposals/"+id))).andExpect(status().isNotFound());
+    }
 }

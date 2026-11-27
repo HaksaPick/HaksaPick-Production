@@ -11,6 +11,7 @@ import { PageLink, type PageProps } from './components/common.tsx';
 import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { NoticesPage } from './pages/NoticesPage.tsx';
 import { PreferencesPage } from './pages/PreferencesPage.tsx';
+import { LoadState } from './components/common.tsx';
 import { clearChatSession } from './features/chat/chatSession.ts';
 import { createHttpChatGateway, type ConfirmedSnapshot } from './features/chat/chatApi.ts';
 import { ProfileOnboarding, ProfileDrawer } from './features/chat/ProfileOnboarding.tsx';
@@ -230,6 +231,7 @@ export default function App() {
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
         ) : null}
+        {route.page==='preferences' && !ready && <LoadState status={status} load={actions.load}/>}
         {ready && guestUserId && <div hidden={route.page!=='preferences'}><PreferencesPage {...pageProps} key={guestUserId} owner={guestUserId} visible={route.page==='preferences'} gateway={gateway} externalSnapshot={profile??null} onEditProfile={()=>setProfileOpen(true)}
             onActivityChange={setChatBusy} profileOpen={profileOpen}
             onSnapshot={snapshot=>{

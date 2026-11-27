@@ -45,4 +45,16 @@ class NoticeSearchPresentationTest {
         assertTrue(evidence.contains("3학년"));
         assertTrue(evidence.contains("확인 필요"));
     }
+
+    @Test void validOrAlternativeIsNotVetoedByAiConstraint() {
+        var r=row(1,"a","일반 현장실습 모집","현장실습 신청 안내","2026-11-26");
+        assertTrue(NoticeSearchPresentation.relevant(r,List.of(List.of("AI","인턴"),List.of("현장실습"))));
+    }
+    @Test void comparesOnlyExplicitYearAndEnrollmentWithoutClaimingFullEligibility() {
+        var r=row(1,"a","장학금 모집","지원 자격: 4학년 이상 재학생\n신청 방법: 온라인 접수.","2026-11-26");
+        String result=NoticeSearchPresentation.evidence(r,true,new ChatContract.AcademicProfile(null,3,"enrolled",null,null,null));
+        assertTrue(result.contains("학년 조건: 불일치"));
+        assertTrue(result.contains("재학 조건: 일치"));
+        assertTrue(result.contains("최종 자격 판단 아님"));
+    }
 }
