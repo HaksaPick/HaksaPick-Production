@@ -76,3 +76,14 @@ def test_confirmed_required_update_and_pending_add_contract():
              "condition":{"scope":"notices","polarity":"include","strength_intent":"required",
              "text":"신입 또는 학부생이 지원할 수 있는 AI 또는 LLM 관련 인턴 모집"}}]})
     assert parsed.proposed_changes[1].condition.strength_intent == "required"
+
+
+def test_system_prompt_json_example_is_literal():
+    from langchain_core.prompts import ChatPromptTemplate
+    from langchain_core.messages import SystemMessage
+    prompt = ChatPromptTemplate.from_messages([
+        SystemMessage(content=SYSTEM_PROMPT),
+        ("human", "{context}"),
+    ])
+    assert prompt.input_variables == ["context"]
+    assert prompt.format_messages(context="test")[0].content == SYSTEM_PROMPT
