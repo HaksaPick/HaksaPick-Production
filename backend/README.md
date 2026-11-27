@@ -21,4 +21,4 @@ DB:
 
 운영 연결에는 issuer/JWK/audience 설정과 `ApiResponseAdapter` 빈이 필요하다. 지정 CommonResponse 정의가 아직 없어 dev 어댑터를 운영 기본값으로 사용하지 않는다. 외부 응답 원본을 받은 뒤 success/error 메서드가 해당 원본 객체를 반환하게 등록한다.
 
-내부 추천 생성은 JWT `notice:notify` 권한을 요구한다. SSE 성공은 text/event-stream이며 토큰 만료 시 연결을 종료한다. 환경변수명·API·실제 검증 결과는 상위 ENV.template.md/API_SPEC.md를 따른다. B 연결 방법은 상위 INTEGRATION_C.md.
+내부 추천 생성은 JWT `notice:notify` 권한을 요구한다. SSE 성공은 text/event-stream이며 토큰 만료 시 연결을 종료한다.

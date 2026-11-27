@@ -2,7 +2,7 @@
 
 버전 0.2.0 · 개발 가이드 전환 기준 2026-11-19
 
-학교 공지 표시와 사용자별 알림 생성·조회·읽음·기록, 맞춤 공지 피드백을 제공한다. 맞춤 공지는 추천 자리(`RecommendationSource`)에서 받으며 B 연결 전에는 예시 데이터다. 알림·읽음·피드백은 DB(실행: PostgreSQL/Supabase, 개발·테스트: H2)에 저장한다. 수집·추천·LLM은 다른 담당 기능이며 연결 방법은 [INTEGRATION_C.md](INTEGRATION_C.md)에 있다.
+학교 공지 표시와 사용자별 알림 생성·조회·읽음·기록, 맞춤 공지 피드백을 제공한다. 맞춤 공지는 추천 자리(`RecommendationSource`)에서 받으며 B 연결 전에는 예시 데이터다. 알림·읽음·피드백은 DB(실행: PostgreSQL/Supabase, 개발·테스트: H2)에 저장한다. 수집·추천·LLM은 다른 담당 기능이다.
 
 ## 구성
 
@@ -64,7 +64,6 @@ Backend 폴더:
 - 사용자 API는 검증된 JWT의 `sub`로 소유자를 구분
 - 내부 추천 생성은 서비스 JWT의 `notice:notify` 권한 필요. 일반 게스트에는 없음
 - SSE는 Bearer 헤더를 보낼 수 있는 fetch 스트림으로 수신. URL에 토큰을 넣지 않음
-- 요청·응답·실패·SSE의 상세 계약: [API_SPEC.md](API_SPEC.md)
 
 비개발 환경에는 플랫폼 issuer·공개 JWK URL·audience와 원본 CommonResponse에 맞춘 Backend 어댑터를 설정한다. Frontend는 main 모듈 실행 전에 아래 런타임 공급자를 연결한다.
 
@@ -100,7 +99,7 @@ window.haksapickHost = {
 
 개발·배포 화면의 기본 주소는 `/tools/haksapick/`이고 Vite 자산 base와 일치한다. 개발 프록시의 다른 Backend 주소는 `CAMPUS_BACKEND_URL`로 설정한다.
 
-[ENV.template.md](ENV.template.md)에 변수명·용도를 기재한다. 실제 토큰·서명키·DB·접속 정보는 제출하지 않는다. `VITE_` 변수는 공개 빌드 결과에 포함될 수 있으므로 비밀값을 넣지 않는다.
+실제 토큰·서명키·DB·접속 정보는 제출하지 않는다. `VITE_` 변수는 공개 빌드 결과에 포함될 수 있으므로 비밀값을 넣지 않는다.
 
 - DB: 실행은 PostgreSQL(공용 Supabase, `supabase` 프로필). 개발 모드는 로컬 H2 파일(`backend/data/`), 테스트는 H2 메모리 DB. 공용 DB의 표는 `schema.sql`을 SQL 편집기에서 한 번 실행해 만들고 서버는 자동 생성하지 않는다
 - 플랫폼: JWT 검증용 공개 JWK와 지정 CommonResponse 필요
@@ -109,6 +108,4 @@ window.haksapickHost = {
 
 ## 문서
 
-- [API_SPEC.md](API_SPEC.md): 경로·인증·요청/응답·스트림
-- [ENV.template.md](ENV.template.md): 환경변수 이름·용도
-- [INTEGRATION_C.md](INTEGRATION_C.md): B·Supabase 연결 방법, 합칠 때 겹치는 것, 검증 상태
+API 명세, 환경변수, 연동 가이드는 `docs/c` 브랜치에 있다.
