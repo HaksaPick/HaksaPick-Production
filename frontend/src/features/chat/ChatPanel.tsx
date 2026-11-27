@@ -103,6 +103,7 @@ export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:b
 export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEditProfile,onActivityChange,profileOpen=false }: ChatPanelProps) {
   const [snapshot, setSnapshot] = useState<ConfirmedSnapshot | null>(null);
   const snapshotCallback=useRef(onSnapshot);snapshotCallback.current=onSnapshot;
+  const externalSnapshotRef=useRef(externalSnapshot);externalSnapshotRef.current=externalSnapshot;
   useEffect(()=>{if(snapshot)snapshotCallback.current?.(snapshot);},[snapshot]);
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -133,7 +134,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     let active = true;
     setLoading(true);
     setLoadError('');
-    setSnapshot(null);
+    setSnapshot(externalSnapshotRef.current??null);
     setEntries([]);
     setDraft('');
     setError('');
@@ -141,7 +142,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     setWaitingForReply(false);
     nextId.current = 1;
     gateway.getPreferences(controller.signal).then(value => {
-      if (active) setSnapshot(previous=>newerSnapshot(previous,value));
+      if (active) setSnapshot(previous=>newerSnapshot(externalSnapshotRef.current?newerSnapshot(previous,externalSnapshotRef.current):previous,value));
     }).catch(() => {
       if (active) setLoadError('확정 조건을 불러오지 못했습니다. 연결 상태를 확인해 주세요.');
     }).finally(() => { if (active) setLoading(false); });

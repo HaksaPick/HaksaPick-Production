@@ -17,11 +17,11 @@ export function academicProfileSummary(profile?:AcademicProfile|null):string {
 export function newerSnapshot(current:ConfirmedSnapshot|null,incoming:ConfirmedSnapshot):ConfirmedSnapshot {
   return current && current.preference_version>=incoming.preference_version ? current : incoming;
 }
-const dismissalKey='haksapick.profile-intro.dismissed';
+const dismissalKey=(owner:string)=>'haksapick.profile-intro.dismissed:'+encodeURIComponent(owner);
 /** Browser-tab preference only; never persists academic data or sends a DB mutation. */
 export function readProfileDismissal(owner:string):boolean {
-  try{return sessionStorage.getItem(dismissalKey)===owner;}catch{return false;}
+  try{return sessionStorage.getItem(dismissalKey(owner))==='1';}catch{return false;}
 }
 export function rememberProfileDismissal(owner:string):void {
-  try{sessionStorage.setItem(dismissalKey,owner);}catch{/* storage may be blocked; in-memory state still works */}
+  try{sessionStorage.setItem(dismissalKey(owner),'1');}catch{/* storage may be blocked; in-memory state still works */}
 }

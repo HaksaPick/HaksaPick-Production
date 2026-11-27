@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AcademicProfileForm } from './AcademicProfileForm.tsx';
 import { ProfileOnboarding, ProfileDrawer } from './ProfileOnboarding.tsx';
-import { hasAcademicProfile, academicProfileSummary, newerSnapshot } from './profileOnboardingState.ts';
+import { hasAcademicProfile, academicProfileSummary, newerSnapshot, readProfileDismissal, rememberProfileDismissal } from './profileOnboardingState.ts';
 
 test('missing or empty academic profile is optional; zero is valid academic data',()=>{
   assert.equal(hasAcademicProfile(null),false);
@@ -31,4 +31,23 @@ test('form presents optional basic fields and collapses advanced ones for a new 
   assert.match(html,/나중에 입력/);assert.doesNotMatch(html,/required=""/);
   const existing=renderToStaticMarkup(createElement(AcademicProfileForm,{profile:{completed_credits:0},disabled:false,save:async()=>{}}));
   assert.match(existing,/aria-expanded="true"/);
+});
+
+test('dismissal is scoped to the tab and authenticated owner and does not contain academic data',()=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+  const stored=new Map<string,string>();
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
+    getItem:(key:string)=>stored.get(key)??null,setItem:(key:string,value:string)=>{stored.set(key,value);}
+  }});
+  try{
+    rememberProfileDismissal('owner-a');
+    assert.equal(readProfileDismissal('owner-a'),true);
+    assert.equal(readProfileDismissal('owner-b'),false);
+    rememberProfileDismissal('owner-b');
+    assert.equal(readProfileDismissal('owner-a'),true);
+    assert.deepEqual([...stored.values()],['1','1']);
+  }finally{
+    if(original)Object.defineProperty(globalThis,'sessionStorage',original);
+    else Reflect.deleteProperty(globalThis,'sessionStorage');
+  }
 });

@@ -228,11 +228,14 @@ export default function App() {
         ) : <PreferencesPage {...pageProps} key={guestUserId??'none'} gateway={gateway} externalSnapshot={profile??null} onEditProfile={()=>setProfileOpen(true)}
             onActivityChange={setChatBusy} profileOpen={profileOpen}
             onSnapshot={snapshot=>{
-              if(guestUserId && identityRef.current===guestUserId)setProfileState(prev=>({owner:guestUserId,snapshot:newerSnapshot(prev?.owner===guestUserId?prev.snapshot:null,snapshot)}));
+              if(guestUserId && identityRef.current===guestUserId){
+                setProfileError(false);
+                setProfileState(prev=>({owner:guestUserId,snapshot:newerSnapshot(prev?.owner===guestUserId?prev.snapshot:null,snapshot)}));
+              }
             }}/>}
         {profileOpen && ready && guestUserId && <ProfileDrawer key={guestUserId}
           snapshot={profile??null} error={profileError} onRetry={()=>setProfileRetry(v=>v+1)}
-          onDismiss={()=>setProfileOpen(false)}
+          onDismiss={()=>setProfileOpen(false)} onSkip={dismissProfileIntro}
           save={async value=>{
             if(!profile || chatBusy) throw Error('설정 상태를 확인해 주세요.');
             const owner=guestUserId;
