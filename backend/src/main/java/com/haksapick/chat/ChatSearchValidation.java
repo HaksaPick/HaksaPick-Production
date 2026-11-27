@@ -31,6 +31,9 @@ final class ChatSearchValidation {
             for (String t:group) if (t==null || t.isBlank() || t.length()>80
                     || t.chars().anyMatch(Character::isISOControl)) throw invalid();
         }
+        if (p.site_name()!=null && (!Set.of("search","refine").contains(p.mode()) || p.site_name().isBlank()
+                || p.site_name().length()>128 || p.site_name().chars().anyMatch(Character::isISOControl))) throw invalid();
+        if (Boolean.TRUE.equals(p.eligibility_check()) && !Set.of("search","refine").contains(p.mode())) throw invalid();
         boolean dates=p.posted_from()!=null || p.posted_to()!=null;
         try {
             var from=p.posted_from()==null?null:java.time.LocalDate.parse(p.posted_from());

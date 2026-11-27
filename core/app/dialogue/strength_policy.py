@@ -21,7 +21,9 @@ def resolve_model_proposal(request: DialogueRequest, value: ModelInterpretation)
     for op in value.proposed_changes:
         if op.operation == "remove":
             changes.append(ChangeOperation(operation="remove", target_condition_id=op.target_condition_id))
-            explanations.append("선택한 관심 조건을 삭제할까요?")
+            previous = existing.get(op.target_condition_id)
+            name = " ".join(previous.text.split()) if previous else "선택한 관심 조건"
+            explanations.append(f"‘{name[:100]}’ 조건을 삭제할까요?")
             continue
         draft = op.condition
         assert draft is not None

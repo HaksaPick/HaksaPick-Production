@@ -65,17 +65,53 @@ final class NoticeSearchPresentation {
     private static Set<String> numbers(String value) {
         return NUMBER.matcher(value).results().map(java.util.regex.MatchResult::group).collect(Collectors.toSet());
     }
+    static boolean relevant(NoticeRow row,List<List<String>> groups) {
+        String title=row.title().toLowerCase(Locale.ROOT);
+        String body=cleanBody(row.title(),row.body()).toLowerCase(Locale.ROOT);
+        // Only apply narrowly identified topic gates, rather than a universal title-only rule.
+        boolean ai=groups.stream().flatMap(Collection::stream).map(t->t.toLowerCase(Locale.ROOT))
+                .anyMatch(t->Set.of("ai","인공지능","llm","컴퓨터비전","머신러닝","딥러닝").contains(t));
+        boolean internship=groups.stream().flatMap(Collection::stream).anyMatch(t->t.contains("인턴")||t.contains("현장실습"));
+        if(ai && internship) {
+            if(title.contains("서브인턴") || title.contains("의학과") || title.contains("의료 인턴")) return false;
+            // AI as a tool/allowance is not evidence that the role itself is AI-related.
+            String domain="(?i).*(인공지능|\\bai\\b|llm|컴퓨터비전|머신러닝|딥러닝|ai거점|ai-sw).*";
+            boolean topic=title.matches(domain) || Arrays.stream(body.split("\\R"))
+                .anyMatch(line->line.matches("(?i).*(ai\\s*개발|인공지능\\s*(개발|연구)|머신러닝|딥러닝|컴퓨터비전|llm\\s*(개발|연구)|ai-sw).*"));
+            if(!topic) return false;
+        }
+        boolean sports=groups.stream().flatMap(Collection::stream)
+            .anyMatch(t->t.contains("운동")||t.contains("체육")||t.contains("스포츠")||t.contains("필라테스"));
+        if(sports && !(title.matches(".*(운동|체육|스포츠|필라테스|헬스|요가|테니스|수영|축구|농구).*")
+                || body.matches("(?s).*(운동|체육|스포츠|필라테스|헬스|요가|테니스|수영|축구|농구)\\s*(프로그램|강좌|수업|교실|강습|참가|모집).*"))) return false;
+        return true;
+    }
+    static String evidence(NoticeRow row,boolean eligibility) {
+        String body=cleanBody(row.title(),row.body());
+        List<String> parts=new ArrayList<>();
+        var fields=eligibility?List.of("지원 대상","지원 자격","신청 기간"):List.of("지원 자격","신청 방법","신청 기간");
+        var terms=eligibility?List.of(List.of("지원자격","지원 자격","대상","학부","재학"),List.of("자격","학년","성적","학점"),List.of("신청기간","신청 기간","마감","접수")):
+            List.of(List.of("지원자격","지원 자격","대상","학년"),List.of("신청방법","신청 방법","접수","제출","신청서"),List.of("신청기간","신청 기간","마감","모집기간"));
+        for(int i=0;i<fields.size();i++) {
+            var words=terms.get(i);
+            boolean found=words.stream().anyMatch(body::contains);
+            parts.add(fields.get(i)+": "+(found?PostgresChatNoticeSearch.excerpt(body,words,230):"원문에서 별도 확인 필요"));
+        }
+        if(eligibility)parts.add("지원 가능 여부: 확인 필요 (개인별 최종 자격 판단 아님)");
+        return String.join("\n\n",parts);
+    }
     static boolean similar(NoticeRow a,NoticeRow b) {
-        if(a.site_id().equals(b.site_id()) || !canonicalTitle(a.title()).equals(canonicalTitle(b.title()))
+        if(a.site_id().equals(b.site_id())
                 || Math.abs(java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(a.posted_at()),
                     java.time.LocalDate.parse(b.posted_at())))>7) return false;
         String cleanA=cleanBody(a.title(),a.body()),cleanB=cleanBody(b.title(),b.body());
         String x=normalizedBody(a),y=normalizedBody(b);
         if(x.length()<150 || y.length()<150 || !numbers(cleanA).equals(numbers(cleanB)))return false;
         if(x.equals(y))return true;
+        boolean sameTitle=canonicalTitle(a.title()).equals(canonicalTitle(b.title()));
         Set<String> g=grams(x),h=grams(y);int total=g.size()+h.size();
         g.retainAll(h);
-        return total>0 && (double)g.size()/(total-g.size())>=0.85;
+        return total>0 && (double)g.size()/(total-g.size())>=(sameTitle?0.85:0.94);
     }
     static Grouped group(List<NoticeRow> input) {
         List<NoticeRow> rows=new ArrayList<>();

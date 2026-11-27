@@ -123,7 +123,8 @@ public class ChatService {
         if ("current".equals(result.kind())) return "현재 관심 조건과 최신 원문에 맞는 저장된 추천이에요.";
         if ("history".equals(result.kind())) return "이전에 추천한 공지예요. 지금도 조건에 맞는지, 신청할 수 있는지는 원문을 확인해 주세요.";
         if ("reason".equals(result.kind())) return "현재 설정과 공지 버전에 대한 추천 기록이에요. 기록이 없는 경우도 함께 표시해요.";
-        String heading="details".equals(plan.mode())?"선택한 공지의 원문 일부를 가져왔어요.":"수집한 공지에서 검색어와 일치하는 소식을 찾았어요.";
+        if (Boolean.TRUE.equals(plan.eligibility_check())) return "지원 자격을 확인할 후보 공지를 찾았어요. 원문에서 관련 근거를 표시하지만, 지원 가능 여부는 아직 확인이 필요해요.";
+        String heading="details".equals(plan.mode())?"선택한 공지의 지원 자격, 신청 방법, 신청 기간 관련 원문을 정리했어요.":"수집한 공지에서 검색어와 일치하는 소식을 찾았어요.";
         return heading+(result.limited()?" 일부 결과만 보여드리고 있어요.":"")+" 신청할 수 있는지와 마감일은 원문에서 확인해 주세요.";
     }
 }

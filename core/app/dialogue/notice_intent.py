@@ -40,6 +40,21 @@ def route_grounded_search(request: DialogueRequest) -> DialogueInterpretation | 
     def clarify():
         question = "어떤 공지를 말씀하시는지 검색 결과에서 선택해 주세요."
         return DialogueInterpretation(decision="ask", assistant_message=question, clarification=question)
+    compact = re.sub(r"\s+", "", message)
+    if re.fullmatch(r"(?:내|나의)?(?:관심조건(?:에맞는)?공지(?:들)?|맞춤공지(?:들)?|현재추천공지(?:들)?)(?:를|을)?(?:보여줘|찾아줘|알려줘|조회해줘|보여주세요)", compact):
+        return lookup(SearchPlan(mode="current"))
+    if re.fullmatch(r"(?:이전에|전에|과거에)?추천(?:해준|한)?공지(?:들)?(?:를|을)?(?:보여줘|알려줘|보여주세요)", compact):
+        return lookup(SearchPlan(mode="history"))
+    if re.fullmatch(r"(?:내|나의)(?:학년|학적상태|학과|취득학점|평점)(?:을|를)?(?:.{0,35})(?:바꿔줘|변경해줘|수정해줘)", compact):
+        return DialogueInterpretation(decision="no_change", assistant_message="상단의 ‘내 정보’에서 학적 정보를 수정할 수 있어요. 채팅에서는 학적 정보를 직접 변경하지 않아요.")
+    if re.fullmatch(r"(?:그중|이중|검색결과중)학부생(?:이)?지원(?:할수있는|가능한)(?:것|공지)?만(?:보여줘|찾아줘)", compact):
+        return lookup(SearchPlan(mode="refine", groups=[["학부"], ["학부생"], ["재학생"]], eligibility_check=True)) if ids else clarify()
+    if re.fullmatch(r"(?:내학적정보로|내정보로|내조건으로)지원가능한장학금공지(?:를)?(?:찾아줘|보여줘)", compact):
+        return lookup(SearchPlan(mode="search", groups=[["장학금"]], eligibility_check=True))
+    if re.fullmatch(r"(.{2,40}(?:학부|학과|대학|사업단|센터))에서올린(.{1,50})관련공지(?:를)?(?:찾아줘|보여줘)", compact):
+        # Board names are a separate source constraint, not body keywords.
+        match = re.fullmatch(r"(.{2,40}(?:학부|학과|대학|사업단|센터))에서올린(.{1,50})관련공지(?:를)?(?:찾아줘|보여줘)", compact)
+        return lookup(SearchPlan(mode="search", groups=[[match.group(2)]], site_name=match.group(1)))
     if match := _DETAIL_ID.fullmatch(message):
         notice_id = match.group(1)
         return lookup(SearchPlan(mode="details", notice_ids=[notice_id])) if notice_id in ids and 0 < int(notice_id) <= 9223372036854775807 else clarify()
