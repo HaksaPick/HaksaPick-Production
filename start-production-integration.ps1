@@ -63,6 +63,11 @@ function Invoke-Isolated([hashtable]$Values,[scriptblock]$Action) {
         foreach($name in $before.Keys) {[Environment]::SetEnvironmentVariable($name,$before[$name],'Process')}
     }
 }
+# EncodedCommand preserves nested Gradle argument quoting on Windows PowerShell 5.1.
+function Start-ServiceWindow([string]$Directory,[string]$Command) {
+    $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Command))
+    Start-Process powershell.exe -WorkingDirectory (Join-Path $root $Directory) -ArgumentList '-NoProfile','-NoExit','-EncodedCommand',$encoded
+}
 function Assert-PortFree([int]$Port) {
     if(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) {
         throw "Port $Port is already in use. Stop the previous server first."
@@ -88,13 +93,13 @@ if($SmokeOnly) { return }
 $core=@{HAKSAPICK_CORE_INTERNAL_TOKEN=$token;HAKSAPICK_DAILY_MAX_CALLS=[string]$DailyMaxCalls;HAKSAPICK_DAILY_BUDGET_USD=$DailyBudgetUsd.ToString([Globalization.CultureInfo]::InvariantCulture)}
 if($PaidChat) { $core.HAKSAPICK_PAID_ENABLED='1';$core.ANTHROPIC_API_KEY=$apiKey }
 Invoke-Isolated $core {
-    Start-Process powershell.exe -WorkingDirectory (Join-Path $root 'core') -ArgumentList '-NoProfile','-NoExit','-Command','poetry run uvicorn app.main:app --host 127.0.0.1 --port 18000'
+    Start-ServiceWindow 'core' 'poetry run uvicorn app.main:app --host 127.0.0.1 --port 18000'
 }
 Invoke-Isolated ($db+$server) {
-    Start-Process powershell.exe -WorkingDirectory (Join-Path $root 'backend') -ArgumentList '-NoProfile','-NoExit','-Command','.\gradlew.bat bootRun --args="--spring.profiles.active=dev,supabase --server.address=127.0.0.1 --server.port=18080"'
+    Start-ServiceWindow 'backend' '.\gradlew.bat bootRun --args="--spring.profiles.active=dev,supabase --server.address=127.0.0.1 --server.port=18080"'
 }
 Invoke-Isolated @{CAMPUS_BACKEND_URL='http://127.0.0.1:18080'} {
-    Start-Process powershell.exe -WorkingDirectory (Join-Path $root 'frontend') -ArgumentList '-NoProfile','-NoExit','-Command','npm run dev -- --host 127.0.0.1 --port 5175 --strictPort'
+    Start-ServiceWindow 'frontend' 'npm run dev -- --host 127.0.0.1 --port 5175 --strictPort'
 }
 Write-Host 'Open http://127.0.0.1:5175/tools/haksapick/ after all three servers start.'
 Write-Host 'Shared DB + local guest auth; writes persist. Recommendation worker is OFF to protect other users and control costs.'
