@@ -1,0 +1,26 @@
+node_modules/
+dist/
+*.tar.gz
+.superpowers/
+*.db
+*.db-*
+# 개발 모드 H2 DB 파일
+backend/data/
+build/
+.gradle/
+__pycache__/
+.checks/
+.env
+.env.*
+*.pem
+*.key
+*.log
+
+# 개인 도구·편집기 설정
+.claude/settings.local.json
+.idea/
+.vscode/
+*.zip
+.DS_Store
+Thumbs.db
+
