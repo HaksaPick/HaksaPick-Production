@@ -20,7 +20,7 @@ jobs:
           import os, subprocess
           paths = subprocess.check_output(["git","diff","--name-only","--diff-filter=ACMR",os.environ["BASE_SHA"]+"...HEAD"],text=True).splitlines()
           forbidden = [p for p in paths if
-              (p.lower().endswith(".md") and p != "README.md")
+              (p.lower().endswith(".md") and p not in ("README.md","backend/README.md","frontend/README.md"))
               or p.startswith(("docs/","quality/","archive/","core/evaluation/","backend/integration-examples/","frontend/scripts/"))
               or p in ("core/app/dev_mock.py","core/app/dev_claude.py","core/app/llm/local_demo.py","frontend/src/features/chat/previewGateway.ts")]
           if forbidden: raise SystemExit("Forbidden transfer: "+", ".join(forbidden))
