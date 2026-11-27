@@ -133,7 +133,8 @@ class RecommendationWorkStore {
         // equivalent source satisfies the group; errors retain the one-hour retry.
         return db.query("""
             WITH source_rows AS MATERIALIZED (
-                SELECT n.*, %s AS crosspost_key
+                SELECT n.notice_id,n.site_id,n.title,n.body,n.url,n.posted_at,n.content_hash,
+                       %s AS crosspost_key
                 FROM public.notices n JOIN public.sites s ON s.site_id=n.site_id AND s.is_active
                 WHERE (n.posted_at >= (now() AT TIME ZONE 'Asia/Seoul')::date-?
                   OR n.updated_at >= now()-(? * interval '1 day'))
