@@ -155,3 +155,70 @@ def test_required_include_unknown_is_not_exclusion():
     assert result.exclusion_match == "none"
     assert result.primary_bucket == "review"
     assert "condition_uncertain" in result.reason_codes
+
+
+@pytest.mark.parametrize("phrase,claimed_date", [
+    ("12월 1일", "2026-12-01"),
+    ("2026년 12월 1일", "2026-12-02"),
+    ("2026년 11월 28일 ~ 2026년 12월 1일", "2026-12-01"),
+])
+@pytest.mark.parametrize("adapter_name", ["langchain", "sdk"])
+def test_provider_unsupported_deadline_downgrades_to_review_without_inference(
+        monkeypatch, phrase, claimed_date, adapter_name):
+    from app.llm.budget import LocalBudget
+    from app.notice.claude import LangChainClaudeNoticeInterpreter, DirectClaudeNoticeInterpreter
+    from app.notice.analysis import validate_interpretation, NoticeAnalysisError
+
+    req = inputs()
+    notice = req.notice.model_copy(update={
+        "content": "지원 대상: 3학년 이상 재학생\n신청 마감: " + phrase})
+    raw = MockInterpreter().interpret(notice).model_dump(mode="json")
+    raw["deadline"] = {"kind": "specified", "date": claimed_date,
+                       "local_time": None, "raw_text": phrase,
+                       "evidence": [{"field": "content", "quote": phrase}]}
+    # The strict validation boundary still rejects the original claim.
+    with pytest.raises(NoticeAnalysisError, match="deadline_date_not_supported"):
+        validate_interpretation(notice, NoticeInterpretation.model_validate(raw))
+    adapter = {"langchain": LangChainClaudeNoticeInterpreter,
+               "sdk": DirectClaudeNoticeInterpreter}[adapter_name]
+    interpreter = adapter(budget=LocalBudget(2, 1_000_000))
+    monkeypatch.setattr(interpreter, "_invoke", lambda context: (raw, 100, 100, None))
+    analysis = analyze_notice(notice, interpreter)
+    deadline = analysis.interpretation.deadline
+    assert deadline.kind == "unknown"
+    assert deadline.date is None and deadline.local_time is None
+    assert deadline.raw_text == phrase
+    assert analysis.interpretation.requirements[0].text == REQ["quote"]
+    result = apply_policy(req.model_copy(update={"notice": notice, "analysis": analysis}),
+                          judgment(), NOW)
+    assert result.primary_bucket == "review"
+    assert result.deadline_status == "unknown"
+    assert "deadline_unknown" in result.reason_codes
+
+
+def test_provider_deadline_downgrade_does_not_accept_fabricated_evidence(monkeypatch):
+    from app.llm.budget import LocalBudget
+    from app.notice.claude import LangChainClaudeNoticeInterpreter
+    from app.notice.analysis import NoticeAnalysisError
+
+    notice = inputs().notice
+    raw = MockInterpreter().interpret(notice).model_dump(mode="json")
+    raw["deadline"] = {"kind": "specified", "date": "2026-12-02",
+                       "local_time": None, "raw_text": "12월 2일",
+                       "evidence": [{"field": "content", "quote": "12월 2일"}]}
+    interpreter = LangChainClaudeNoticeInterpreter(budget=LocalBudget(2, 1_000_000))
+    monkeypatch.setattr(interpreter, "_invoke", lambda context: (raw, 100, 100, None))
+    with pytest.raises(NoticeAnalysisError, match="evidence_not_in_source"):
+        analyze_notice(notice, interpreter)
+
+
+def test_provider_supported_deadline_remains_specified(monkeypatch):
+    from app.llm.budget import LocalBudget
+    from app.notice.claude import LangChainClaudeNoticeInterpreter
+
+    req = inputs()
+    raw = MockInterpreter().interpret(req.notice).model_dump(mode="json")
+    interpreter = LangChainClaudeNoticeInterpreter(budget=LocalBudget(2, 1_000_000))
+    monkeypatch.setattr(interpreter, "_invoke", lambda context: (raw, 100, 100, None))
+    analysis = analyze_notice(req.notice, interpreter)
+    assert analysis.interpretation.deadline == req.analysis.interpretation.deadline
