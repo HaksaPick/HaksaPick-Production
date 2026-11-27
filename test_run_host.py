@@ -45,6 +45,17 @@ class HostConfigTest(unittest.TestCase):
                     run_host.assert_report("test")
                 report.write_text('<testsuite tests="1" skipped="0" failures="0" errors="0"/>')
                 run_host.assert_report("test")
+ 
+    def test_archive_survives_next_gradle_test(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "backend/build/test-results/test/TEST-test.xml"
+            source.parent.mkdir(parents=True)
+            source.write_text('<testsuite tests="1" failures="1"/>')
+            with patch.object(run_host, "ROOT", root), patch.object(run_host, "RUNTIME", root / ".runtime"):
+                run_host.archive_test_report("test")
+                source.unlink()
+                self.assertIn('failures="1"', (root / ".runtime/test-reports/TEST-test.xml").read_text())
 
 
 if __name__ == "__main__":

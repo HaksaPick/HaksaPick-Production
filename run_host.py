@@ -105,10 +105,23 @@ def assert_report(name):
         raise RuntimeError(f"Required test did not pass: {name}")
 
 
+def archive_test_report(name):
+    # Preserve the report even when another Gradle test replaces test-results/test.
+    source = ROOT / "backend" / "build/test-results/test" / f"TEST-{name}.xml"
+    if source.is_file():
+        target = RUNTIME / "test-reports"
+        target.mkdir(mode=0o700, parents=True, exist_ok=True)
+        shutil.copy2(source, target / source.name)
+        print(f"Test report saved: {target / source.name}", flush=True)
+
+
 def db_test(name, flag, env):
-    checked(gradle("test", "--tests", name, "--rerun-tasks", "--console=plain"),
-            "backend", {**env, flag: "1"})
-    assert_report(name)
+    try:
+        checked(gradle("test", "--tests", name, "--rerun-tasks", "--console=plain"),
+                "backend", {**env, flag: "1"})
+        assert_report(name)
+    finally:
+        archive_test_report(name)
 
 
 def verify_ports(ports):
@@ -210,7 +223,8 @@ def run(args):
     token = config_value(config, "HAKSAPICK_CORE_INTERNAL_TOKEN") or secrets.token_hex(32)
     if len(token) < 32:
         raise ValueError("Internal token must be at least 32 characters.")
-    core = {**env, "HAKSAPICK_CORE_INTERNAL_TOKEN": token}
+    core = {**env, "HAKSAPICK_CORE_INTERNAL_TOKEN": token,
+            "HAKSAPICK_TRACE_ENABLED": "1", "PYTHONUNBUFFERED": "1"}
     if paid:
         from decimal import Decimal
         key = config_value(config, "ANTHROPIC_API_KEY") or getpass.getpass("Claude API key: ")
@@ -237,6 +251,19 @@ def run(args):
                                    "--host", "127.0.0.1", "--port", str(core_port)], "core", core)
         wait_http(f"http://127.0.0.1:{core_port}/health", 200, core_proc)
         if args.paid_smoke:
+            # Verify the exact protected POST route and token with invalid input.
+            # Validation rejects it before inference, so this cannot incur API cost.
+            from urllib.request import Request
+            probe = Request(internal + "/interpret", data=b"{}", method="POST",
+                            headers={"Content-Type": "application/json",
+                                     "X-HaksaPick-Internal-Token": token})
+            try:
+                with urlopen(probe, timeout=5) as response:
+                    raise RuntimeError(f"Unexpected Core contract probe HTTP {response.status}")
+            except HTTPError as error:
+                if error.code != 422:
+                    raise RuntimeError(f"Core contract probe failed: HTTP {error.code}") from None
+            print("PASS: authenticated Core POST validation (no provider call)", flush=True)
             db_test("com.haksapick.chat.PaidSharedFlowTest", "HAKSAPICK_RUN_PAID_SHARED_SMOKE", backend)
             print("PASS: paid shared flow (test-owner rows rolled back)")
             return

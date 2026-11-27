@@ -62,8 +62,8 @@ public class HttpCoreInterpreter implements CoreInterpreter {
             }
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "core_unavailable");
         } catch (ResourceAccessException ex) {
-            log.warn("[Backend] trace_id={} stage=core_http status=error reason=transport_failure duration_ms={}",
-                    request.trace_id(), elapsed(started));
+            log.warn("[Backend] trace_id={} stage=core_http status=error reason=transport_failure error_type={} duration_ms={}",
+                    request.trace_id(), ex.getMostSpecificCause().getClass().getSimpleName(), elapsed(started));
             // Connection refused and read/connect timeouts are transient availability failures.
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "core_unavailable");
         } catch (RestClientException ex) {

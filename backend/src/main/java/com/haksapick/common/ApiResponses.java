@@ -32,8 +32,17 @@ public class ApiResponses implements ResponseBodyAdvice<Object> {
         if (MediaType.TEXT_EVENT_STREAM.includes(media) || body instanceof SseEmitter) return body;
         return adapter.success(body);
     }
+    // A disconnected SSE client cannot receive an additional JSON error body.
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+    public void disconnected(org.springframework.web.context.request.async.AsyncRequestNotUsableException failure,
+                             jakarta.servlet.http.HttpServletResponse response) {
+        // Spring marks a void handler with a servlet response parameter as handled.
+    }
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Object> error(Exception failure,jakarta.servlet.http.HttpServletRequest request) {
+    public ResponseEntity<Object> error(Exception failure,jakarta.servlet.http.HttpServletRequest request,
+                                        jakarta.servlet.http.HttpServletResponse response) {
+        if (response.isCommitted()) return null;
         String path=request.getServletPath();
         if(path==null || path.isEmpty())path=request.getRequestURI();
         boolean preferenceWrite="POST".equals(request.getMethod()) &&
@@ -56,6 +65,6 @@ public class ApiResponses implements ResponseBodyAdvice<Object> {
             case 405 -> "The method is not allowed."; case 409 -> "The current state has changed or the operation is unavailable.";
             case 413 -> "The request is too large."; case 429 -> "Too many requests."; case 502,503 -> "The service is temporarily unavailable."; default -> "An internal error occurred.";
         };
-        return ResponseEntity.status(status).body(adapter.error(code, message));
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(adapter.error(code, message));
     }
 }

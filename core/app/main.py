@@ -20,7 +20,7 @@ from app.notice.pipeline import RecommendationPipeline, build_claude_pipeline
 from app.notice.rank_api import RankRequest, RankResponse, rank_page
 from app.notice.batch_api import (RecommendationBatchRequest, RecommendationBatchResponse,
                                   prepare_batch, execute_batch)
-from app.telemetry import record, traced_request
+from app.telemetry import configure_local_logging, record, traced_request
 from app.schemas.dialogue import DialogueRequest, DialogueResponse
 from app.security import InternalRequestBoundary, ContextLimit, provider_slots, serialize_context
 
@@ -148,5 +148,8 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
 
     return app
 
+
+if os.getenv("HAKSAPICK_TRACE_ENABLED") == "1":
+    configure_local_logging()
 
 app = create_app()
