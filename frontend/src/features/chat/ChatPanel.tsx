@@ -152,9 +152,10 @@ export function ChatPanel({ gateway, mode = 'live',headingRef,onSnapshot }: Chat
   async function refresh() {
     setLoading(true);
     setLoadError('');
-    try { setSnapshot(await gateway.getPreferences()); }
-    catch { setSnapshot(null); setLoadError('확정 조건을 다시 불러오지 못했습니다.'); }
-    finally { setLoading(false); }
+    const controller=new AbortController();requestAbort.current=controller;
+    try { const value=await gateway.getPreferences(controller.signal);if(!controller.signal.aborted)setSnapshot(value); }
+    catch { if(!controller.signal.aborted){setSnapshot(null);setLoadError('확정 조건을 다시 불러오지 못했습니다.');} }
+    finally { if(!controller.signal.aborted)setLoading(false);if(requestAbort.current===controller)requestAbort.current=null; }
   }
   async function submit(message: string, explicitNoticeIds?: string[]) {
     const clean = message.trim();
@@ -212,28 +213,32 @@ export function ChatPanel({ gateway, mode = 'live',headingRef,onSnapshot }: Chat
     if (busy) return;
     setBusy(true);
     setError('');
+    const controller=new AbortController();requestAbort.current=controller;
     try {
       if (action === 'cancel') {
-        await gateway.cancel(proposalId);
+        await gateway.cancel(proposalId,controller.signal);
+        if(controller.signal.aborted)return;
         setEntries(prev => prev.map(entry =>
           entry.answer?.proposal_id === proposalId ? { ...entry, proposalStatus: 'cancelled' } : entry));
       } else {
-        await gateway.approve(proposalId);
+        await gateway.approve(proposalId,controller.signal);
+        if(controller.signal.aborted)return;
         setEntries(prev => prev.map(entry =>
           entry.answer?.proposal_id === proposalId ? { ...entry, proposalStatus: 'verification-needed' } : entry));
         try {
-          const latest = await gateway.getPreferences();
+          const latest = await gateway.getPreferences(controller.signal);
+          if(controller.signal.aborted)return;
           setSnapshot(latest);
           setLoadError('');
           setEntries(prev => prev.map(entry =>
             entry.answer?.proposal_id === proposalId ? { ...entry, proposalStatus: 'approved' } : entry));
         } catch {
-          setLoadError('승인 요청은 처리됐지만 최신 확정 조건을 조회하지 못했습니다. 재조회해 주세요.');
+          if(!controller.signal.aborted)setLoadError('승인 요청은 처리됐지만 최신 확정 조건을 조회하지 못했습니다. 재조회해 주세요.');
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '요청을 완료하지 못했습니다.');
-    } finally { setBusy(false); }
+      if(!controller.signal.aborted)setError(err instanceof Error ? err.message : '요청을 완료하지 못했습니다.');
+    } finally { if(!controller.signal.aborted)setBusy(false);if(requestAbort.current===controller)requestAbort.current=null; }
   }
   function editProposal() {
     setDraft('이 변경안을 다음과 같이 수정해줘: ');

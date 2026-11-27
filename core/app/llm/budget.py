@@ -66,3 +66,31 @@ class LocalBudget:
         with self.lock:
             return {"attempts": self.calls, "max_calls": self.max_calls,
                     "reserved_micro_usd": self.reserved, "budget_micro_usd": self.limit}
+
+class DailyBudget:
+    """Single-process KST-day limit shared by paid dialogue and recommendation.
+
+    Restart or multiple processes do not preserve this in-memory limit. Deploy
+    one Core process; the Backend recommendation queue also has a durable
+    attempt cap. A previous day's in-flight request settles its old budget.
+    """
+    def __init__(self, clock):
+        self.clock = clock
+        self.lock = Lock()
+        self.day = None
+        self.budget = None
+
+    def current(self):
+        from zoneinfo import ZoneInfo
+        with self.lock:
+            day = self.clock().astimezone(ZoneInfo("Asia/Seoul")).date()
+            if self.budget is None or self.day != day:
+                try:
+                    dollars = Decimal(os.getenv("HAKSAPICK_DAILY_BUDGET_USD", "1"))
+                    if not dollars.is_finite():
+                        raise ValueError()
+                    budget = LocalBudget(int(os.getenv("HAKSAPICK_DAILY_MAX_CALLS", "20")), int(dollars * 1_000_000))
+                except (ValueError, OverflowError, InvalidOperation):
+                    raise ValueError("invalid_daily_budget") from None
+                self.budget, self.day = budget, day
+            return self.budget

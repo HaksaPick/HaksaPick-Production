@@ -5,7 +5,7 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
-from threading import Lock, BoundedSemaphore
+from threading import BoundedSemaphore
 from typing import Callable
 
 from fastapi import FastAPI, HTTPException, Request
@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from app.dialogue.workflow import LangGraphDialogueRunner
 from app.llm.adapter import DialogueInterpreter, LangChainClaudeInterpreter
-from app.llm.budget import BudgetExceeded, LocalBudget
+from app.llm.budget import BudgetExceeded, DailyBudget, PINNED_MODEL
 from app.notice.pipeline import RecommendationPipeline, build_claude_pipeline
 from app.notice.rank_api import RankRequest, RankResponse, rank_page
 from app.notice.batch_api import (RecommendationBatchRequest, RecommendationBatchResponse,
@@ -35,22 +35,15 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
     app.add_middleware(InternalRequestBoundary)
     slots = provider_slots()
     rank_slots = BoundedSemaphore(2)
-    recommendation_budget = None
-    budget_lock = Lock()
     now = clock or (lambda: datetime.now(timezone.utc))
+    daily_budget = DailyBudget(now)
 
     def make_recommendation_pipeline():
-        nonlocal recommendation_budget
         if recommendation_factory is not None:
             return recommendation_factory()
-        if os.getenv("HAKSAPICK_RECOMMENDATION_ENABLED") != "1":
+        if os.getenv("HAKSAPICK_PAID_ENABLED") != "1" or os.getenv("HAKSAPICK_RECOMMENDATION_ENABLED") != "1":
             raise HTTPException(status_code=503, detail="recommendation_disabled")
-        # Shared process-local budget. The Backend supplies version-bound public common-analysis cache entries.
-        with budget_lock:
-            if recommendation_budget is None:
-                recommendation_budget = LocalBudget.from_env()
-            budget = recommendation_budget
-        return build_claude_pipeline(budget=budget, cache_capacity=0)
+        return build_claude_pipeline(budget=daily_budget.current(), cache_capacity=0)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _error: RequestValidationError):
@@ -68,12 +61,14 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
         except ContextLimit:
             record(request.trace_id, "input_guard", "blocked", reason="context_limit")
             raise HTTPException(status_code=413, detail="context_limit") from None
+        if interpreter is None and os.getenv("HAKSAPICK_PAID_ENABLED") != "1":
+            raise HTTPException(status_code=503, detail="paid_dialogue_disabled")
         if not slots.acquire(blocking=False):
             record(request.trace_id, "input_guard", "blocked", reason="capacity_limit")
             raise HTTPException(status_code=429, detail="core_capacity_limit")
         record(request.trace_id, "input_guard", "ok")
         try:
-            adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter()
+            adapter = interpreter if interpreter is not None else LangChainClaudeInterpreter(PINNED_MODEL,daily_budget.current())
             response = LangGraphDialogueRunner(adapter).run(request)
             record(request.trace_id, "core_response", "ok", http_status=200,
                    duration_ms=round((time.monotonic() - started) * 1000))
