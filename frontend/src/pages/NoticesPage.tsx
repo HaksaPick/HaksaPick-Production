@@ -30,7 +30,7 @@ export function NoticesPage(props: PageProps & {
   function row({ notice: n, closed, itemsLabel }: BucketRow) {
     const url = safeSourceUrl(n.sourceUrl);
     const published = formatPublished(n.publishedAt);
-    const title = n.title?.trim() || '제목 정보 없음';
+    const title = n.title?.trim() || '제목 없음';
     const deadline = formatDeadline(n.deadline);
     const items = n.checkItems?.filter(item => item?.trim()) ?? [];
     return (
@@ -38,8 +38,8 @@ export function NoticesPage(props: PageProps & {
         <p className="hw-meta">
           {closed && <span className="hw-closed">마감</span>}
           {n.category?.trim() && <span className="hw-topic">{n.category}</span>}
-          <span>{n.department?.trim() || '출처 미확인'}</span>
-          <span>{published ? <>게시 <time dateTime={n.publishedAt}>{published}</time></> : '게시일 확인 불가'}</span>
+          <span>{n.department?.trim() || '출처 알 수 없음'}</span>
+          <span>{published ? <>게시 <time dateTime={n.publishedAt}>{published}</time></> : '게시일 알 수 없음'}</span>
           {deadline && <span>마감 <time dateTime={n.deadline ?? undefined}>{deadline}</time></span>}
         </p>
         <h3 className="hw-title-wrap">
@@ -48,7 +48,7 @@ export function NoticesPage(props: PageProps & {
               onOpen={() => readOnce(`notice:${n.id}`, () => readByNotice(n.id))}>{title}</NoticeLink>
           ) : <span className="hw-title">{title}</span>}
         </h3>
-        {!url && <p className="hw-warn">원문 주소를 확인할 수 없어요.</p>}
+        {!url && <p className="hw-warn">원문 링크를 확인할 수 없어요.</p>}
         <Reason text={n.reason} />
         {items.length > 0 && (
           <div className="hw-check-items">
@@ -76,8 +76,8 @@ export function NoticesPage(props: PageProps & {
 
   const plainRows = (list: Notice[]) => list.map(notice => row({ notice, closed: false, itemsLabel: '참고 사항' }));
   const emptyAll = (
-    <EmptyState title="아직 맞는 공지가 없어요" description="관심 조건을 살펴보거나 조금 뒤에 다시 확인해 주세요."
-      action={<PageLink className="hw-button" page="preferences" navLink={navLink}>관심 조건 살펴보기</PageLink>} />
+    <EmptyState title="아직 추천된 공지가 없어요" description="관심 조건을 설정하거나 나중에 다시 확인해 보세요."
+      action={<PageLink className="hw-button" page="preferences" navLink={navLink}>관심 조건 설정</PageLink>} />
   );
 
   const current = view.tabs[tab];
@@ -87,8 +87,8 @@ export function NoticesPage(props: PageProps & {
   function bucketList() {
     if (current.length === 0 && view.closedGroup.length === 0) {
       return (
-        <EmptyState title={currentTab.empty} description="다른 분류를 살펴보거나 지난 공지를 포함해 보세요."
-          action={<PageLink className="hw-button" page="preferences" navLink={navLink}>관심 조건 살펴보기</PageLink>} />
+        <EmptyState title={currentTab.empty} description="다른 탭을 보거나 지난 공지를 함께 확인해 보세요."
+          action={<PageLink className="hw-button" page="preferences" navLink={navLink}>관심 조건 설정</PageLink>} />
       );
     }
     return (
@@ -107,7 +107,7 @@ export function NoticesPage(props: PageProps & {
   return (
     <>
       <PageHeading headingRef={props.headingRef} title="맞춤 공지"
-        lead="현재 관심 조건에 맞춰 모은 공지예요. 공지마다 게시일과 출처를 확인하세요." />
+        lead="관심 조건에 맞는 공지를 모았어요. 신청 전에는 원문을 확인해 주세요." />
       {props.banners}
       <div className="hw-layout">
         <section className="hw-list-panel" aria-label="맞춤 공지 목록">
@@ -130,8 +130,8 @@ export function NoticesPage(props: PageProps & {
               )}
               {/* 추천 쪽이 전체 개수를 주지 않아, 더 있으면 받은 개수 뒤에 +를 붙인다. */}
               <span className="hw-total">표시 {ready ? shownCount : '—'}건{ready && props.totalCount!==undefined?' / 전체 '+props.totalCount+'건':''}</span>
-              {ready && props.refresh && <button className="hw-button" disabled={pending.has('notice-refresh')} onClick={()=>readOnce('notice-refresh',props.refresh!)}>목록 갱신</button>}
-              {ready && props.requestRefresh && <button className="hw-button" disabled={pending.has('recommendation-refresh')} onClick={()=>readOnce('recommendation-refresh',props.requestRefresh!)}>추천 다시 계산</button>}
+              {ready && props.refresh && <button className="hw-button" disabled={pending.has('notice-refresh')} onClick={()=>readOnce('notice-refresh',props.refresh!)}>목록 새로고침</button>}
+              {ready && props.requestRefresh && <button className="hw-button" disabled={pending.has('recommendation-refresh')} onClick={()=>readOnce('recommendation-refresh',props.requestRefresh!)}>새 추천 요청</button>}
             </span>
           </div>
           {LoadState(props) ?? (notices.length === 0 ? emptyAll
@@ -139,7 +139,7 @@ export function NoticesPage(props: PageProps & {
           {ready && hasMore && props.loadMore && <button className="hw-button" disabled={pending.has('notice-more')} onClick={()=>readOnce('notice-more',props.loadMore!)}>더 보기</button>}
         </section>
         <PreferenceSummary navLink={navLink} conditions={props.conditions}
-          info="같은 공지의 알림이 여러 번 도착할 수 있어요. 여기서 원문을 열면 연결된 알림을 함께 읽음으로 처리해요." />
+          info="원문을 열면 같은 공지에 대한 알림도 모두 읽음으로 표시돼요." />
       </div>
     </>
   );

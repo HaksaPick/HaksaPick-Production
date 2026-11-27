@@ -5,7 +5,7 @@ export function hasAcademicProfile(profile?:AcademicProfile|null):boolean {
     profile.completed_credits!=null || profile.previous_term_gpa!=null || profile.gpa_scale!=null));
 }
 export function academicProfileSummary(profile?:AcademicProfile|null):string {
-  if(!hasAcademicProfile(profile))return '학적 정보는 선택 사항이에요. 입력하면 지원 자격 판단에 도움이 돼요.';
+  if(!hasAcademicProfile(profile))return '학과와 학년을 알려주면 지원 자격을 확인하는 데 도움이 돼요.';
   const status={enrolled:'재학',on_leave:'휴학',graduated:'졸업',other:'기타'};
   return [profile?.department?.trim(),profile?.year!=null?profile.year+'학년':null,
     profile?.enrollment_status?status[profile.enrollment_status]:null,

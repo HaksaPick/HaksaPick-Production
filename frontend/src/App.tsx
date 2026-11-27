@@ -174,12 +174,12 @@ export default function App() {
       {syncError && (
         <div className="hw-banner hw-banner-error" role="alert">
           <p><strong>{syncError}</strong></p>
-          <button className="hw-button" onClick={() => actions.refresh()}>다시 갱신</button>
+          <button className="hw-button" onClick={() => actions.refresh()}>다시 불러오기</button>
         </div>
       )}
       {ready && connectionState === 'reconnecting' && (
         <div className="hw-banner" role="status">
-          <p>실시간 알림 연결을 다시 시도하고 있어요.</p>
+          <p>알림 연결을 다시 시도하고 있어요.</p>
           <button className="hw-button" onClick={() => actions.refresh()}>새로고침</button>
         </div>
       )}
@@ -211,7 +211,7 @@ export default function App() {
           {ready && guestUserId && <button className="hw-profile-trigger" type="button" onClick={()=>setProfileOpen(true)}
             disabled={chatBusy} aria-haspopup="dialog" aria-expanded={profileOpen}>
             <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1.5a7.5 7.5 0 0 1 15 0V20"/></svg>
-            <span>학적 정보</span>
+            <span>내 정보</span>
           </button>}
         </nav>
       </header>
@@ -222,7 +222,7 @@ export default function App() {
           <NotificationsPage {...pageProps} alerts={alerts} read={id => actions.read(id)} />
         ) : route.page === 'notices' ? (
           <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore} totalCount={noticesTotal}
-            loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner)setMessage(ok?'추천 계산을 요청했어요. 결과는 처리 후 갱신돼요.':'추천 계산을 요청하지 못했어요.');}}
+            loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner)setMessage(ok?'새 추천을 요청했어요. 결과가 준비되면 목록에 표시돼요.':'추천을 요청하지 못했어요. 다시 시도해 주세요.');}}
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
         ) : <PreferencesPage {...pageProps} key={guestUserId??'none'} gateway={gateway} externalSnapshot={profile??null} onEditProfile={()=>setProfileOpen(true)}
@@ -237,7 +237,7 @@ export default function App() {
           snapshot={profile??null} error={profileError} onRetry={()=>setProfileRetry(v=>v+1)}
           onDismiss={()=>setProfileOpen(false)} onSkip={dismissProfileIntro}
           save={async value=>{
-            if(!profile || chatBusy) throw Error('설정 상태를 확인해 주세요.');
+            if(!profile || chatBusy) throw Error('정보를 다시 불러와 주세요.');
             const owner=guestUserId;
             const controller=new AbortController();
             profileSaveAbort.current=controller;
@@ -253,7 +253,7 @@ export default function App() {
 
       </main>
       <footer className="hw-footer">
-        <p>학교 게시판의 공지를 관심 조건에 맞춰 모아봅니다.</p>
+        <p>관심 있는 학교 소식을 한곳에서 만나보세요.</p>
         {import.meta.env.DEV && (
           <p>개발 환경이에요. 연결된 데이터 소스에 따라 공지 목록이 달라질 수 있어요.</p>
         )}

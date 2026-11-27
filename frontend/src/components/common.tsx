@@ -41,7 +41,7 @@ export function LoadState({ status, load }: Pick<PageProps, 'status' | 'load'>) 
   if (status === 'error') {
     return (
       <div className="hw-empty" role="alert">
-        <h2>데이터를 불러오지 못했어요.</h2>
+        <h2>정보를 불러오지 못했어요.</h2>
         <p className="hw-muted">잠시 후 다시 시도해 주세요.</p>
         <button className="hw-button" onClick={load}>다시 시도</button>
       </div>
@@ -69,8 +69,8 @@ export function PreferenceSummary({ navLink, info,conditions }: { navLink: PageP
       <section className="hw-summary">
         <h2>내 관심 조건</h2>
         {conditions?.length ? <ul>{conditions.map(c=><li key={c.condition_id}>{c.polarity==='exclude'?'제외: ':''}{c.text}</li>)}</ul>:
-          <p className="hw-muted">{conditions?'아직 확정한 관심 조건이 없어요.':'관심 조건을 확인하는 중이에요.'}</p>}
-        <PageLink className="hw-link" page="preferences" navLink={navLink}>관심 조건 살펴보기 →</PageLink>
+          <p className="hw-muted">{conditions?'아직 저장한 관심 조건이 없어요.':'관심 조건을 불러오는 중…'}</p>}
+        <PageLink className="hw-link" page="preferences" navLink={navLink}>관심 조건 설정 →</PageLink>
       </section>
       <p className="hw-info">{info}</p>
     </aside>

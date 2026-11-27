@@ -21,7 +21,7 @@ test('stale profile fetch cannot overwrite a newer confirmed version',()=>{
 });
 test('onboarding is optional and drawer exposes a labelled dialog',()=>{
   const html=renderToStaticMarkup(createElement(ProfileOnboarding,{onOpen:()=>{},onDismiss:()=>{}}));
-  assert.match(html,/나중에/);assert.match(html,/학적 정보 설정/);assert.doesNotMatch(html,/<form/);
+  assert.match(html,/나중에/);assert.match(html,/내 정보 설정/);assert.doesNotMatch(html,/<form/);
   const drawer=renderToStaticMarkup(createElement(ProfileDrawer,{snapshot:null,error:false,onRetry:()=>{},onDismiss:()=>{},save:async()=>{}}));
   assert.match(drawer,/<dialog/);assert.match(drawer,/aria-labelledby="hw-profile-drawer-title"/);
 });
