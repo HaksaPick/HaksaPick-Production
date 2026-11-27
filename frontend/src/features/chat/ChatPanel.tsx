@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, ShieldCheck, Sparkles, X } from './icons.tsx';
-import { AcademicProfileForm } from './AcademicProfileForm.tsx';
+import { academicProfileSummary, newerSnapshot } from './profileOnboardingState.ts';
 import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot, SearchResult } from './chatApi.ts';
 import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
 import { attachBoundaryWheel } from './scrollBoundary.ts';
@@ -10,6 +10,10 @@ export interface ChatPanelProps {
   gateway: ChatGateway;
   headingRef?:RefObject<HTMLHeadingElement>;
   onSnapshot?:(value:ConfirmedSnapshot)=>void;
+  externalSnapshot?:ConfirmedSnapshot|null;
+  onEditProfile?:()=>void;
+  onActivityChange?:(busy:boolean)=>void;
+  profileOpen?:boolean;
 }
 type ProposalStatus = 'pending' | 'approved' | 'cancelled' | 'superseded' | 'verification-needed';
 type Entry = {
@@ -96,7 +100,7 @@ export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:b
     <p className="hpc-search-note">{['current','history','reason'].includes(result.kind??'') ? '저장된 추천 판단입니다. 신청 가능 여부는 최신 원문을 확인해 주세요.' : '수집된 공지의 원문 일부입니다. 모집 중 여부와 지원 자격은 원문을 확인해 주세요.'}</p>
   </section>;
 }
-export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
+export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEditProfile,onActivityChange,profileOpen=false }: ChatPanelProps) {
   const [snapshot, setSnapshot] = useState<ConfirmedSnapshot | null>(null);
   const snapshotCallback=useRef(onSnapshot);snapshotCallback.current=onSnapshot;
   useEffect(()=>{if(snapshot)snapshotCallback.current?.(snapshot);},[snapshot]);
@@ -113,6 +117,17 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
   const chatScroll = useRef<HTMLDivElement>(null);
   const requestAbort = useRef<AbortController | null>(null);
 
+  // 외부 학적 정보 패널과 채팅은 같은 설정 버전을 사용한다.
+  useEffect(()=>{
+    if(externalSnapshot) setSnapshot(previous=>newerSnapshot(previous,externalSnapshot));
+  },[externalSnapshot]);
+  useEffect(()=>{
+    if(snapshot) setEntries(previous=>previous.map(entry=>entry.proposalStatus==='pending'
+      && entry.answer?.base_preference_version!==snapshot.preference_version ? {...entry,proposalStatus:'superseded'}:entry));
+  },[snapshot]);
+  useEffect(()=>{onActivityChange?.(busy||loading);},[busy,loading,onActivityChange]);
+  useEffect(()=>()=>onActivityChange?.(false),[onActivityChange]);
+
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -126,7 +141,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
     setWaitingForReply(false);
     nextId.current = 1;
     gateway.getPreferences(controller.signal).then(value => {
-      if (active) setSnapshot(value);
+      if (active) setSnapshot(previous=>newerSnapshot(previous,value));
     }).catch(() => {
       if (active) setLoadError('확정 조건을 불러오지 못했습니다. 연결 상태를 확인해 주세요.');
     }).finally(() => { if (active) setLoading(false); });
@@ -151,13 +166,13 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
     setLoading(true);
     setLoadError('');
     const controller=new AbortController();requestAbort.current=controller;
-    try { const value=await gateway.getPreferences(controller.signal);if(!controller.signal.aborted)setSnapshot(value); }
+    try { const value=await gateway.getPreferences(controller.signal);if(!controller.signal.aborted)setSnapshot(previous=>newerSnapshot(previous,value)); }
     catch { if(!controller.signal.aborted){setSnapshot(null);setLoadError('확정 조건을 다시 불러오지 못했습니다.');} }
     finally { if(!controller.signal.aborted)setLoading(false);if(requestAbort.current===controller)requestAbort.current=null; }
   }
   async function submit(message: string, explicitNoticeIds?: string[]) {
     const clean = message.trim();
-    if (!clean || busy || !snapshot || (gateway.saveProfile && snapshot.academic_profile==null) || clean.length > 2000) return;
+    if (!clean || busy || !snapshot || profileOpen || clean.length > 2000) return;
     const history: ChatTurn[] = entries.map(entry => {
       const sources=entry.answer?.search_result?.items.map(item=>`[공지 ID ${item.notice_id}] ${item.title}`).join('\n') ?? '';
       return {role:entry.role, content:(entry.text+(sources?'\n'+sources:'')).slice(0,2000)};
@@ -208,7 +223,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
     }
   }
   async function act(proposalId: string, action: 'approve' | 'cancel') {
-    if (busy) return;
+    if (busy || profileOpen) return;
     setBusy(true);
     setError('');
     const controller=new AbortController();requestAbort.current=controller;
@@ -226,7 +241,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
         try {
           const latest = await gateway.getPreferences(controller.signal);
           if(controller.signal.aborted)return;
-          setSnapshot(latest);
+          setSnapshot(previous=>newerSnapshot(previous,latest));
           setLoadError('');
           setEntries(prev => prev.map(entry =>
             entry.answer?.proposal_id === proposalId ? { ...entry, proposalStatus: 'approved' } : entry));
@@ -248,8 +263,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
       event.preventDefault(); void submit(draft);
     }
   }
-  const profileRequired=Boolean(gateway.saveProfile && snapshot && snapshot.academic_profile==null);
-  const available = Boolean(snapshot) && !busy && !loading && !profileRequired;
+  const available = Boolean(snapshot) && !busy && !loading && !profileOpen;
   const pendingReview = snapshot && [...entries].reverse().find(entry => entry.proposalStatus==='pending'
     && entry.answer?.base_preference_version===snapshot.preference_version);
   const lastReply = [...entries].reverse().find(entry => entry.role==='assistant');
@@ -322,7 +336,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
             <form className="hpc-composer" onSubmit={onSubmit} aria-busy={waitingForReply}>
               <label className="hpc-sr-only" htmlFor="hpc-message-input">채팅 메시지</label>
               <textarea id="hpc-message-input" ref={textarea} value={draft} rows={2} maxLength={2000}
-                disabled={!snapshot || loading || busy || profileRequired} onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown}
+                disabled={!available} onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown}
                 placeholder={loading ? '조건을 확인하는 중입니다…' : !snapshot ? '연결을 확인해 주세요' : '관심 조건 설정 또는 공지 조회 요청을 입력하세요…'}/>
               <button type="submit" aria-label="메시지 전송" title="메시지 전송" disabled={!available || !draft.trim()}><Send size={18} aria-hidden="true"/></button>
             </form>
@@ -334,19 +348,13 @@ export function ChatPanel({ gateway,headingRef,onSnapshot }: ChatPanelProps) {
           </div>
         </div>
         <aside className="hpc-aside" aria-label="확정 관심 조건">
-          {snapshot && gateway.saveProfile && <AcademicProfileForm key={snapshot.preference_version} profile={snapshot.academic_profile??null}
-            disabled={busy || loading} save={async profile=>{
-              const controller=new AbortController();
-              requestAbort.current=controller;
-              setBusy(true);
-              try { const saved=await gateway.saveProfile!(snapshot.preference_version,profile,controller.signal);
-                if(!controller.signal.aborted) {
-                  setSnapshot(saved);
-                  if(saved.preference_version!==snapshot.preference_version)
-                    setEntries(prev=>prev.map(entry=>entry.proposalStatus==='pending'?{...entry,proposalStatus:'superseded'}:entry));
-                }
-              } finally { if(!controller.signal.aborted) setBusy(false); }
-            }}/>}
+          {snapshot && onEditProfile && <section className="hpc-side-card hw-chat-profile" aria-label="기본 학적 정보">
+            <div className="hw-chat-profile-heading"><strong>내 학적 정보</strong><span>선택</span></div>
+            <p>{academicProfileSummary(snapshot.academic_profile)}</p>
+            <button type="button" className="hpc-btn" disabled={busy||loading||profileOpen} onClick={onEditProfile}>
+              {snapshot.academic_profile ? '학적 정보 수정' : '학적 정보 설정'}
+            </button>
+          </section>}
           <div className="hpc-side-card">
             <div className="hpc-side-head">
               <span className="hpc-side-icon"><CheckCircle2 size={18} aria-hidden="true"/></span>

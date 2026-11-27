@@ -1,0 +1,48 @@
+import { useEffect, useRef, useState } from 'react';
+import { AcademicProfileForm } from './AcademicProfileForm.tsx';
+import type { AcademicProfile, ConfirmedSnapshot } from './chatApi.ts';
+
+function GraduationIcon(){return <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2 10 10-5 10 5-10 5-10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>;}
+export function ProfileOnboarding({onOpen,onDismiss}:{onOpen:()=>void;onDismiss:()=>void}){
+  return <section className="hw-profile-intro" aria-label="개인화 설정 안내">
+    <div className="hw-profile-intro-icon"><GraduationIcon/></div>
+    <div className="hw-profile-intro-copy"><span className="hw-profile-eyebrow">나에게 맞춘 학교 소식</span>
+      <h2>나에게 맞는 공지를 더 정확하게.</h2>
+      <p>학과와 학년을 알려주면 관심 공지의 지원 자격도 함께 확인할 수 있어요. 언제든 나중에 설정해도 괜찮아요.</p>
+    </div>
+    <div className="hw-profile-intro-actions"><button className="hw-profile-primary" type="button" onClick={onOpen}>학적 정보 설정 <span aria-hidden="true">→</span></button>
+      <button className="hw-profile-secondary" type="button" onClick={onDismiss}>나중에</button></div>
+    <button className="hw-profile-icon-button hw-profile-intro-dismiss" aria-label="개인화 안내 닫기" type="button" onClick={onDismiss}>×</button>
+  </section>;
+}
+export function ProfileDrawer({snapshot,error,onRetry,onDismiss,save}:{snapshot:ConfirmedSnapshot|null;error:boolean;onRetry:()=>void;onDismiss:()=>void;save:(value:AcademicProfile)=>Promise<void>}){
+  const ref=useRef<HTMLDialogElement>(null);
+  const opener=useRef<HTMLElement|null>(null);
+  const [saving,setSaving]=useState(false);
+  useEffect(()=>{
+    const dialog=ref.current;
+    if(dialog && !dialog.open){opener.current=document.activeElement as HTMLElement|null;dialog.showModal();}
+    return ()=>{
+      // React strict effects may re-run; do not close a live dialog during that cleanup.
+      const previous=opener.current;
+      queueMicrotask(()=>{if(!dialog?.isConnected&&previous?.isConnected)previous.focus();});
+    };
+  },[]);
+  function close(){if(!saving){ref.current?.close();onDismiss();}}
+  return <dialog ref={ref} className="hw-profile-drawer" aria-labelledby="hw-profile-drawer-title"
+    onCancel={e=>{e.preventDefault();close();}}
+    onClick={e=>{if(e.target===ref.current){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}}}>
+    <div className="hw-profile-drawer-content">
+      <header className="hw-profile-drawer-header">
+        <span className="hw-profile-intro-icon"><GraduationIcon/></span>
+        <button type="button" className="hw-profile-icon-button" aria-label="학적 정보 설정 닫기" disabled={saving} onClick={close}>×</button>
+      </header>
+      <h2 id="hw-profile-drawer-title" tabIndex={-1}>내 학적 정보</h2>
+      <p className="hw-profile-drawer-description">입력한 정보만 공지의 지원 자격 판단에 사용해요. 모든 항목은 선택이며 언제든 수정할 수 있어요.</p>
+      {error?<div className="hw-profile-error" role="alert">기본 정보를 불러오지 못했어요. <button type="button" onClick={onRetry}>다시 조회</button></div>:
+        snapshot?<AcademicProfileForm key={snapshot.preference_version} profile={snapshot.academic_profile??null} disabled={false}
+          save={save} onDismiss={close} onSavingChange={setSaving} onRetry={onRetry}/>:<p role="status">학적 정보를 확인하는 중이에요.</p>}
+      <p className="hw-profile-privacy">입력하지 않은 정보는 추정하지 않으며 필요한 경우 확인 필요로 안내해요.</p>
+    </div>
+  </dialog>;
+}

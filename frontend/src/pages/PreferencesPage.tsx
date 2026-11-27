@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
-import { ChatPanel } from '../features/chat/ChatPanel.tsx';
+import { ChatPanel, type ChatPanelProps } from '../features/chat/ChatPanel.tsx';
 import type { ChatGateway, ConfirmedSnapshot } from '../features/chat/chatApi.ts';
 import { LoadState, type PageProps } from '../components/common.tsx';
 
-export function PreferencesPage({headingRef,status,load,ready,gateway,onSnapshot}:PageProps & {
+export function PreferencesPage({headingRef,status,load,ready,gateway,onSnapshot,...profileProps}:PageProps & {
   gateway:ChatGateway;onSnapshot:(value:ConfirmedSnapshot)=>void;
-}) {
+} & Pick<ChatPanelProps,'externalSnapshot'|'onEditProfile'|'onActivityChange'|'profileOpen'>) {
   useEffect(()=>{headingRef.current?.focus();},[headingRef]);
   if(!ready)return <LoadState status={status} load={load}/>;
-  return <ChatPanel gateway={gateway} headingRef={headingRef} onSnapshot={onSnapshot}/>;
+  return <ChatPanel gateway={gateway} headingRef={headingRef} onSnapshot={onSnapshot} {...profileProps}/>;
 }

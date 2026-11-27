@@ -18,7 +18,8 @@ test('production chat renders explicit approval and no standalone header',()=>{
   assert.doesNotMatch(html,/시연 모드|개발용 Mock/);
 });
 test('profile is optional and can be edited',()=>{
-  const html=renderToStaticMarkup(createElement(AcademicProfileForm,{profile:null,disabled:false,save:async()=>{}}));
+  const html=renderToStaticMarkup(createElement(AcademicProfileForm,{profile:null,disabled:false,save:async()=>{},onDismiss:()=>{}}));
   assert.match(html,/나중에 입력/);
   assert.match(html,/학적 상태/);
 });
+

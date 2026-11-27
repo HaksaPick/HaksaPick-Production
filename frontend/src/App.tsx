@@ -11,7 +11,8 @@ import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { NoticesPage } from './pages/NoticesPage.tsx';
 import { PreferencesPage } from './pages/PreferencesPage.tsx';
 import { createHttpChatGateway, type ConfirmedSnapshot } from './features/chat/chatApi.ts';
-import { AcademicProfileForm } from './features/chat/AcademicProfileForm.tsx';
+import { ProfileOnboarding, ProfileDrawer } from './features/chat/ProfileOnboarding.tsx';
+import { hasAcademicProfile, newerSnapshot, readProfileDismissal, rememberProfileDismissal } from './features/chat/profileOnboardingState.ts';
 
 /** 상단 메뉴. 새 화면은 여기와 아래 render의 분기에 추가한다. */
 const PAGES: { page: Page; label: string }[] = [
@@ -50,6 +51,9 @@ export default function App() {
   const [profileError,setProfileError]=useState(false);
   const [profileRetry,setProfileRetry]=useState(0);
   const profileSaveAbort=useRef<AbortController|null>(null);
+  const [profileOpen,setProfileOpen]=useState(false);
+  const [dismissedOwner,setDismissedOwner]=useState<string|null>(null);
+  const [chatBusy,setChatBusy]=useState(false);
   const [gateway]=useState(()=>createHttpChatGateway({
     requestApi:session.request,
     unwrap:body=>resolveResponseAdapter(import.meta.env.DEV,window.haksapickHost?.responseAdapter).unwrap(body),
@@ -80,6 +84,7 @@ export default function App() {
   function clearUserState() {
     setNotices([]); setNoticesHasMore(false); setNoticesTotal(undefined); setAlerts([]); setMessage(''); setSyncError('');
     profileSaveAbort.current?.abort();setProfileState(null);setProfileError(false);recommendationRequestedFor.current=null;
+    setProfileOpen(false);setDismissedOwner(null);setChatBusy(false);
     pendingRef.current = new Set();
     setPending(new Set());
   }
@@ -105,19 +110,25 @@ export default function App() {
     const owner=guestUserId;
     const controller=new AbortController();
     setProfileError(false);
+    setDismissedOwner(readProfileDismissal(owner) ? owner : null);
     gateway.getPreferences(controller.signal).then(snapshot=>{
-      if(!controller.signal.aborted && identityRef.current===owner)setProfileState({owner,snapshot});
+      if(!controller.signal.aborted && identityRef.current===owner)setProfileState(prev=>({owner,snapshot:newerSnapshot(prev?.owner===owner?prev.snapshot:null,snapshot)}));
     }).catch(()=>{if(!controller.signal.aborted && identityRef.current===owner)setProfileError(true);});
     return ()=>{controller.abort();profileSaveAbort.current?.abort();};
   },[guestUserId,gateway,profileRetry]);
-  const profileReady=profile?.academic_profile!=null;
   useEffect(() => {
-    // 서비스 진입 시 사용자마다 한 번 추천 계산을 요청한다. 재연결·읽음·화면 이동에서는 다시 요청하지 않는다.
-    if (status === 'ready' && guestUserId && profileReady && recommendationRequestedFor.current !== guestUserId) {
+    // 학적 정보는 선택 사항. 기존 관심 조건 또는 학적 정보가 있으면 진입 시 한 번 계산 요청.
+    // 신규 빈 상태에서는 요청하지 않는다. 이후 승인/학적 저장 시 Backend가 직접 enqueue한다.
+    if (status === 'ready' && guestUserId && profile && recommendationRequestedFor.current !== guestUserId) {
       recommendationRequestedFor.current = guestUserId;
-      void actions.requestRecommendations();
+      if (profile.conditions.length || hasAcademicProfile(profile.academic_profile)) void actions.requestRecommendations();
     }
-  }, [actions, status, guestUserId,profileReady]);
+  }, [actions, status, guestUserId,profile]);
+  function dismissProfileIntro() {
+    if (!guestUserId) return;
+    rememberProfileDismissal(guestUserId);
+    setDismissedOwner(guestUserId);
+  }
   useEffect(() => {
     // 맞춤 공지 화면을 열 때마다 목록을 다시 읽는다(실시간 신호가 오지 않는 변경 대비).
     if (route.page === 'notices' && status === 'ready') void actions.refreshNotices();
@@ -197,32 +208,46 @@ export default function App() {
               )}
             </a>
           ))}
+          {ready && guestUserId && <button className="hw-profile-trigger" type="button" onClick={()=>setProfileOpen(true)}
+            disabled={chatBusy} aria-haspopup="dialog" aria-expanded={profileOpen}>
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1.5a7.5 7.5 0 0 1 15 0V20"/></svg>
+            <span>학적 정보</span>
+          </button>}
         </nav>
       </header>
       <main id="hw-main">
-        {ready && guestUserId && !profileReady ? (
-          <section className="hpc-root hw-profile-onboarding" aria-label="초기 학적 정보 설정">
-            {profileError ? <div role="alert">기본 정보를 불러오지 못했어요. <button className="hw-button" onClick={()=>setProfileRetry(v=>v+1)}>다시 조회</button></div>
-              : profile ? <AcademicProfileForm key={guestUserId+':'+profile.preference_version} profile={null} disabled={false}
-                save={async value=>{
-                  const owner=guestUserId;
-                  const controller=new AbortController();
-                  profileSaveAbort.current=controller;
-                  const snapshot=await gateway.saveProfile!(profile.preference_version,value,controller.signal);
-                  if(!controller.signal.aborted && identityRef.current===owner)setProfileState({owner,snapshot});
-                }}/>:<p role="status">기본 정보를 확인하는 중이에요.</p>}
-          </section>
-        ) : route.page === 'notifications' ? (
+        {ready && guestUserId && profile && !hasAcademicProfile(profile.academic_profile) && dismissedOwner!==guestUserId && route.page!=='preferences' &&
+          <ProfileOnboarding onOpen={()=>setProfileOpen(true)} onDismiss={dismissProfileIntro}/>}
+        {route.page === 'notifications' ? (
           <NotificationsPage {...pageProps} alerts={alerts} read={id => actions.read(id)} />
         ) : route.page === 'notices' ? (
           <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore} totalCount={noticesTotal}
             loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner)setMessage(ok?'추천 계산을 요청했어요. 결과는 처리 후 갱신돼요.':'추천 계산을 요청하지 못했어요.');}}
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
-        ) : <PreferencesPage {...pageProps} key={guestUserId??'none'} gateway={gateway}
+        ) : <PreferencesPage {...pageProps} key={guestUserId??'none'} gateway={gateway} externalSnapshot={profile??null} onEditProfile={()=>setProfileOpen(true)}
+            onActivityChange={setChatBusy} profileOpen={profileOpen}
             onSnapshot={snapshot=>{
-              if(guestUserId && identityRef.current===guestUserId)setProfileState({owner:guestUserId,snapshot});
+              if(guestUserId && identityRef.current===guestUserId)setProfileState(prev=>({owner:guestUserId,snapshot:newerSnapshot(prev?.owner===guestUserId?prev.snapshot:null,snapshot)}));
             }}/>}
+        {profileOpen && ready && guestUserId && <ProfileDrawer key={guestUserId}
+          snapshot={profile??null} error={profileError} onRetry={()=>setProfileRetry(v=>v+1)}
+          onDismiss={()=>setProfileOpen(false)}
+          save={async value=>{
+            if(!profile || chatBusy) throw Error('설정 상태를 확인해 주세요.');
+            const owner=guestUserId;
+            const controller=new AbortController();
+            profileSaveAbort.current=controller;
+            try {
+              const snapshot=await gateway.saveProfile!(profile.preference_version,value,controller.signal);
+              if(!controller.signal.aborted && identityRef.current===owner){
+                setProfileState(prev=>({owner,snapshot:newerSnapshot(prev?.owner===owner?prev.snapshot:null,snapshot)}));
+                dismissProfileIntro();
+                setProfileOpen(false);
+              }
+            } finally {if(profileSaveAbort.current===controller)profileSaveAbort.current=null;}
+          }}/>}
+
       </main>
       <footer className="hw-footer">
         <p>학교 게시판의 공지를 관심 조건에 맞춰 모아봅니다.</p>
