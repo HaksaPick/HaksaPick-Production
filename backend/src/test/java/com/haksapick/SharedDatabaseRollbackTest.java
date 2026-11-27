@@ -32,6 +32,10 @@ class SharedDatabaseRollbackTest {
     private final String owner="integration-smoke-"+UUID.randomUUID();
 
     @Test void sameConnectionReadsAAndWritesBandCWithoutPaidCalls(){
+        assertEquals("PostgreSQL", db.execute((org.springframework.jdbc.core.ConnectionCallback<String>) c ->
+            c.getMetaData().getDatabaseProductName()));
+        assertEquals("haksapick_b",db.queryForObject("SELECT current_user",String.class),
+            "Shared DB smoke must use the restricted application role, never admin.");
         var source=db.queryForMap("""
             SELECT n.notice_id,n.content_hash FROM public.notices n JOIN public.sites s ON s.site_id=n.site_id
             WHERE s.is_active AND n.content_hash IS NOT NULL ORDER BY n.notice_id DESC LIMIT 1

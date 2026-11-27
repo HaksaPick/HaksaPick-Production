@@ -82,46 +82,29 @@ core/       FastAPI 기반 대화·검색·추천 엔진
 
 ## 실행 방법
 
-### 요구 환경
+### 실제 공유 Supabase 통합 실행 (Windows)
 
-Java 17, Node.js 22, Python 3.11, Poetry. 실제 공지와 추천 기록은 PostgreSQL(Supabase)에 저장됩니다. 개발 환경에서는 기존 C의 개발용 게스트 인증과 H2를 사용할 수 있습니다.
+Java 17, Node.js 22, Python 3.11, Poetry. 처음 한 번만 `cd core; poetry install`, `cd ../frontend; npm ci`를 실행합니다.
 
-### 1. Core
-
-```powershell
-cd core
-poetry install
-$env:HAKSAPICK_PAID_ENABLED = "0"
-$env:HAKSAPICK_RECOMMENDATION_ENABLED = "0"
-# HAKSAPICK_CORE_INTERNAL_TOKEN은 안전한 환경변수로 별도 설정
-poetry run uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-### 2. Backend
-
-별도 터미널에서 실행합니다. 로컬 H2 모드는 실제 공지 추천 결과를 제공하지 않습니다.
+루트에서 다음 명령을 실행합니다. 기존 B 개발 환경의 `B_JDBC_URL`, `B_DB_USER`, `B_DB_PASSWORD` 또는 `CAMPUS_DB_*`를 재사용합니다. 설정이 없다면 화면에서 입력하며 비밀번호/API 키는 숨김 입력입니다. 관리자 계정과 H2로는 실행되지 않습니다.
 
 ```powershell
-cd backend
-$env:B_CORE_URL = "http://127.0.0.1:8000/internal/haksapick/interpret"
-$env:B_CORE_RANK_URL = "http://127.0.0.1:8000/internal/haksapick/rank"
-$env:B_CORE_RECOMMEND_URL = "http://127.0.0.1:8000/internal/haksapick/recommend"
-$env:B_RECOMMENDATION_WORKER_ENABLED = "false"
-# Core와 동일한 HAKSAPICK_CORE_INTERNAL_TOKEN을 설정
-.\gradlew.bat bootRun --args='--spring.profiles.active=dev --server.address=127.0.0.1'
+# 실제 Supabase A/B/C 연결 및 rollback 검증만 (유료 호출 없음)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-production-integration.ps1 -SmokeOnly
+
+# 실제 Supabase + Claude 채팅 (명시적으로 유료 호출 허용)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-production-integration.ps1 -PaidChat -DailyMaxCalls 10 -DailyBudgetUsd 0.25
 ```
 
-실제 공유 DB에 연결하려면 `CAMPUS_DB_URL`, `CAMPUS_DB_USER`, `CAMPUS_DB_PASSWORD`를 서버 환경변수로 설정하고 `dev,supabase` 프로필을 사용합니다. 기존 A·B 테이블을 유지하며 C 테이블이 없다면 관리자가 [C 스키마](backend/db/provision-c.sql)를 적용합니다. 비개발 환경에서는 플랫폼 JWT·공통 응답 어댑터·호스트 인증 공급자가 필요합니다.
+스크립트는 공유 DB rollback 테스트가 통과하고 skip되지 않았을 때만 서버를 시작합니다. 실제 저장은 공유 DB에 유지됩니다. 주소: http://127.0.0.1:5175/tools/haksapick/. 로컬 실행은 `dev,supabase`이며 개발용 게스트 인증을 사용합니다. Claude를 끄고 연결만 확인하려면 `-PaidChat` 없이 실행합니다. 공유 추천 큐의 다른 사용자를 처리할 수 있으므로 로컬 추천 Worker는 실행하지 않습니다.
 
-### 3. Frontend
+DB는 기존 `haksapick_b` 제한 계정으로 Supabase direct 또는 session pooler(5432)에 TLS로 접속합니다. H2는 자동 회귀 테스트 또는 명시적인 `dev` 로컬 실험에만 사용하며 배포 통합 검증 결과로 인정하지 않습니다.
 
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
+### 실제 배포 환경
 
-Vite는 `/api` 요청을 Backend로 전달합니다. Frontend에서 Core나 Claude를 직접 호출하지 않습니다.
+Backend는 `production,supabase` 프로필로 실행하며 실제 JDBC URL과 플랫폼 JWT issuer/JWK/audience를 주입합니다. `dev` 프로필과 개발용 게스트 인증은 운영에 포함하지 않습니다. DB 스키마는 validate-only이며 기존 A/B/C 테이블을 초기화하지 않습니다. C 테이블이 없는 신규 환경에서만 관리자가 [C 스키마](backend/db/provision-c.sql)를 적용합니다.
+
+Core는 Backend에서만 접근할 수 있는 서버에 배포하고 동일한 내부 토큰을 주입합니다. Claude API 키는 Core에만 주입합니다. Frontend는 `npm ci && npm run build`로 생성된 dist를 플랫폼의 /tools/haksapick/에 배포하고, /api 프록시·호스트 tokenProvider·subscribeAuthChange·CommonResponse 어댑터를 실제 플랫폼에서 제공해야 합니다. 실제 배포 호스트와 플랫폼 인증/응답 규격, A 수집기 서비스 토큰 및 이벤트 호출 확인은 필수입니다. 운영 추천 Worker 및 유료 호출은 검증된 예산과 큐 운영 범위에 따라 명시적으로 활성화합니다.
 
 ### 운영 설정
 
