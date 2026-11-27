@@ -93,7 +93,7 @@ Java 17, Node.js 22, Python 3.11, Poetry. 처음 한 번만 `cd core; poetry ins
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start-production-integration.ps1 -SmokeOnly
 
 # 실제 Supabase + Claude 채팅 (명시적으로 유료 호출 허용)
-powershell -NoProfile -ExecutionPolicy Bypass -File .\start-production-integration.ps1 -PaidChat -DailyMaxCalls 10 -DailyBudgetUsd 0.25
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-production-integration.ps1 -PaidChat -DailyMaxCalls 10 -DailyBudgetUsd 1
 ```
 
 스크립트는 공유 DB rollback 테스트가 통과하고 skip되지 않았을 때만 서버를 시작합니다. 실제 저장은 공유 DB에 유지됩니다. 주소: http://127.0.0.1:5175/tools/haksapick/. 로컬 실행은 `dev,supabase`이며 개발용 게스트 인증을 사용합니다. Claude를 끄고 연결만 확인하려면 `-PaidChat` 없이 실행합니다. 공유 추천 큐의 다른 사용자를 처리할 수 있으므로 로컬 추천 Worker는 실행하지 않습니다.
@@ -116,10 +116,11 @@ Core는 Backend에서만 접근할 수 있는 서버에 배포하고 동일한 �
 | `ANTHROPIC_API_KEY` | Core 전용 Claude API 키 |
 | `HAKSAPICK_PAID_ENABLED` | 유료 AI 호출 허용 (기본 꺼짐) |
 | `HAKSAPICK_RECOMMENDATION_ENABLED`, `B_RECOMMENDATION_WORKER_ENABLED` | 자동 추천 실행 (기본 꺼짐) |
-| `HAKSAPICK_DAILY_MAX_CALLS`, `HAKSAPICK_DAILY_BUDGET_USD` | 단일 Core 프로세스의 KST 일일 호출·비용 한도 |
+| `HAKSAPICK_DAILY_MAX_CALLS`, `HAKSAPICK_DAILY_BUDGET_USD` | KST 일일 호출·비용 한도 |
+| `HAKSAPICK_BUDGET_LEDGER_PATH` | Core의 영속 일일 비용 카운터 경로 (운영 시 필수 권장) |
 | `B_RECOMMENDATION_DAILY_LIMIT` | Backend의 DB 기반 일일 추천 평가 횟수 제한 |
 
-실제 API 키와 DB 비밀번호는 저장소에 포함하지 않습니다. 유료 호출은 검증 범위와 예산을 확정한 후에만 활성화합니다. Core의 일일 예산은 단일 프로세스 메모리 기준이므로 재시작·다중 인스턴스를 포함하는 결제 한도는 별도로 관리해야 합니다.
+실제 API 키와 DB 비밀번호는 저장소에 포함하지 않습니다. 유료 호출은 검증 범위와 예산을 확정한 후에만 활성화합니다. `HAKSAPICK_BUDGET_LEDGER_PATH`를 지정하면 단일 호스트의 일일 호출·예약 비용이 재시작 후에도 유지됩니다. 이 파일은 서비스 데이터베이스가 아니라 비용 카운터만 저장합니다. 서버 이전 시 파일도 이전해야 하며 다중 호스트 통합 결제 한도는 별도로 관리해야 합니다. 최소 예약 금액은 일반 채팅 $0.40512, 추천 최대 출력 기준 $0.44096입니다. 실제 결제 한도는 공급자에서도 설정해야 합니다.
 
 ### 수집기 연동
 

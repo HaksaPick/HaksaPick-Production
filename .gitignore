@@ -24,3 +24,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+
+# Host-local operational state (no application data or secrets committed)
+.runtime/

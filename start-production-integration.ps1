@@ -4,7 +4,7 @@ param(
     [switch]$SmokeOnly,
     [switch]$PaidChat,
     [ValidateRange(1,100)][int]$DailyMaxCalls=10,
-    [ValidateRange(0.01,10.0)][double]$DailyBudgetUsd=0.25
+    [ValidateRange(0.44096,20.0)][double]$DailyBudgetUsd=1.0
 )
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
@@ -90,7 +90,7 @@ Invoke-Isolated ($db+@{HAKSAPICK_RUN_SHARED_DB_SMOKE='1'}) {
 }
 Write-Host 'PASS: real PostgreSQL read/write/rollback test.' -ForegroundColor Green
 if($SmokeOnly) { return }
-$core=@{HAKSAPICK_CORE_INTERNAL_TOKEN=$token;HAKSAPICK_DAILY_MAX_CALLS=[string]$DailyMaxCalls;HAKSAPICK_DAILY_BUDGET_USD=$DailyBudgetUsd.ToString([Globalization.CultureInfo]::InvariantCulture)}
+$core=@{HAKSAPICK_CORE_INTERNAL_TOKEN=$token;HAKSAPICK_BUDGET_LEDGER_PATH=(Join-Path $root '.runtime\ai-budget.sqlite3');HAKSAPICK_DAILY_MAX_CALLS=[string]$DailyMaxCalls;HAKSAPICK_DAILY_BUDGET_USD=$DailyBudgetUsd.ToString([Globalization.CultureInfo]::InvariantCulture)}
 if($PaidChat) { $core.HAKSAPICK_PAID_ENABLED='1';$core.ANTHROPIC_API_KEY=$apiKey }
 Invoke-Isolated $core {
     Start-ServiceWindow 'core' 'poetry run uvicorn app.main:app --host 127.0.0.1 --port 18000'

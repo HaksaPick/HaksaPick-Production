@@ -45,6 +45,20 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
             raise HTTPException(status_code=503, detail="recommendation_disabled")
         return build_claude_pipeline(budget=daily_budget.current(), cache_capacity=0)
 
+    @app.get("/health")
+    def health():
+        # No keys, budgets, or user content in a public readiness response.
+        if not os.getenv("HAKSAPICK_CORE_INTERNAL_TOKEN"):
+            raise HTTPException(status_code=503, detail="internal_auth_not_configured")
+        if os.getenv("HAKSAPICK_PAID_ENABLED") == "1":
+            if not os.getenv("ANTHROPIC_API_KEY"):
+                raise HTTPException(status_code=503, detail="provider_not_configured")
+            try:
+                daily_budget.current().snapshot()
+            except Exception:
+                raise HTTPException(status_code=503, detail="budget_not_ready") from None
+        return {"status": "ok"}
+
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _error: RequestValidationError):
         # Default validation errors can echo the offending input (including history).

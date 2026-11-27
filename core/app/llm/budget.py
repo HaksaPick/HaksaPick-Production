@@ -4,6 +4,9 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from threading import Lock
 import os
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 PINNED_MODEL = "claude-haiku-4-5-20251001"
 # 200k input tokens at up to $2/MTok (cache-write upper pricing) + 1024 output at $5/MTok.
@@ -67,12 +70,66 @@ class LocalBudget:
             return {"attempts": self.calls, "max_calls": self.max_calls,
                     "reserved_micro_usd": self.reserved, "budget_micro_usd": self.limit}
 
+class PersistentDailyLedger(LocalBudget):
+    """Same reservation contract, durable on a single host across restarts/processes.
+
+    The ledger contains only dates and aggregate counters, never user data or keys.
+    SQLite transactions serialize concurrent reservations. Missing usage retains
+    the reservation, and an unavailable ledger blocks paid calls.
+    """
+    def __init__(self, max_calls: int, micro_usd: int, path: str, day: str):
+        super().__init__(max_calls, micro_usd)
+        self.path = Path(path).expanduser().resolve()
+        self.day = day
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._connect()) as db, db:
+            db.execute("""CREATE TABLE IF NOT EXISTS daily_ai_budget (
+                day TEXT PRIMARY KEY, attempts INTEGER NOT NULL CHECK(attempts >= 0),
+                reserved INTEGER NOT NULL CHECK(reserved >= 0))""")
+            db.execute("INSERT OR IGNORE INTO daily_ai_budget VALUES (?, 0, 0)", (day,))
+
+    def _connect(self):
+        return sqlite3.connect(self.path, timeout=10)
+
+    def reserve(self, *, max_output_tokens=MAX_OUTPUT_TOKENS):
+        reservation = reservation_for(max_output_tokens)
+        with closing(self._connect()) as db, db:
+            result = db.execute("""UPDATE daily_ai_budget
+                SET attempts=attempts+1, reserved=reserved+?
+                WHERE day=? AND attempts<? AND reserved+?<=?""",
+                (reservation, self.day, self.max_calls, reservation, self.limit))
+            if result.rowcount != 1:
+                raise BudgetExceeded("local_session_budget")
+
+    def settle(self, input_tokens, output_tokens, *, max_output_tokens=MAX_OUTPUT_TOKENS):
+        reservation = reservation_for(max_output_tokens)
+        if type(input_tokens) is not int or type(output_tokens) is not int:
+            return
+        if not 0 <= input_tokens <= 200_000 or not 0 <= output_tokens <= max_output_tokens:
+            return
+        refund = reservation - (input_tokens * 2 + output_tokens * 5)
+        with closing(self._connect()) as db, db:
+            result = db.execute("""UPDATE daily_ai_budget SET reserved=reserved-?
+                WHERE day=? AND reserved>=?""", (refund, self.day, refund))
+            if result.rowcount != 1:
+                raise RuntimeError("budget_ledger_inconsistent")
+
+    def snapshot(self):
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT attempts,reserved FROM daily_ai_budget WHERE day=?",
+                             (self.day,)).fetchone()
+        if row is None:
+            raise RuntimeError("budget_ledger_missing")
+        return {"attempts": row[0], "max_calls": self.max_calls,
+                "reserved_micro_usd": row[1], "budget_micro_usd": self.limit}
+
+
 class DailyBudget:
     """Single-process KST-day limit shared by paid dialogue and recommendation.
 
-    Restart or multiple processes do not preserve this in-memory limit. Deploy
-    one Core process; the Backend recommendation queue also has a durable
-    attempt cap. A previous day's in-flight request settles its old budget.
+    Set HAKSAPICK_BUDGET_LEDGER_PATH to persist counters on one host. Without
+    it, limits are in-memory (tests/development). A previous day's in-flight
+    request settles its old budget.
     """
     def __init__(self, clock):
         self.clock = clock
@@ -89,7 +146,10 @@ class DailyBudget:
                     dollars = Decimal(os.getenv("HAKSAPICK_DAILY_BUDGET_USD", "1"))
                     if not dollars.is_finite():
                         raise ValueError()
-                    budget = LocalBudget(int(os.getenv("HAKSAPICK_DAILY_MAX_CALLS", "20")), int(dollars * 1_000_000))
+                    calls = int(os.getenv("HAKSAPICK_DAILY_MAX_CALLS", "20"))
+                    path = os.getenv("HAKSAPICK_BUDGET_LEDGER_PATH", "").strip()
+                    budget = (PersistentDailyLedger(calls, int(dollars * 1_000_000), path, day.isoformat())
+                              if path else LocalBudget(calls, int(dollars * 1_000_000)))
                 except (ValueError, OverflowError, InvalidOperation):
                     raise ValueError("invalid_daily_budget") from None
                 self.budget, self.day = budget, day

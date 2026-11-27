@@ -28,3 +28,62 @@ def test_daily_budget_is_shared_until_korean_midnight(monkeypatch):
     second = budget.current()
     assert second is not first and second.snapshot()["attempts"] == 0
     assert first.snapshot()["attempts"] == 1
+
+
+def test_persistent_budget_survives_restart_and_kst_midnight(monkeypatch, tmp_path):
+    from app.llm.budget import BudgetExceeded
+    import pytest
+    monkeypatch.setenv("HAKSAPICK_BUDGET_LEDGER_PATH", str(tmp_path / "ledger.sqlite3"))
+    monkeypatch.setenv("HAKSAPICK_DAILY_MAX_CALLS", "2")
+    monkeypatch.setenv("HAKSAPICK_DAILY_BUDGET_USD", "1")
+    now = [datetime(2026, 11, 27, 14, 59, tzinfo=timezone.utc)]
+    first = DailyBudget(lambda: now[0]).current()
+    first.reserve()
+    restarted = DailyBudget(lambda: now[0]).current()
+    assert restarted.snapshot()["attempts"] == 1
+    first.settle(100, 20)
+    assert restarted.snapshot()["reserved_micro_usd"] == 300
+    restarted.reserve()
+    with pytest.raises(BudgetExceeded):
+        DailyBudget(lambda: now[0]).current().reserve()
+    now[0] += timedelta(minutes=2)
+    assert DailyBudget(lambda: now[0]).current().snapshot()["attempts"] == 0
+    assert restarted.snapshot()["attempts"] == 2
+
+
+def test_persistent_budget_concurrent_reservations(monkeypatch, tmp_path):
+    from app.llm.budget import BudgetExceeded
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setenv("HAKSAPICK_BUDGET_LEDGER_PATH", str(tmp_path / "ledger.sqlite3"))
+    monkeypatch.setenv("HAKSAPICK_DAILY_MAX_CALLS", "2")
+    monkeypatch.setenv("HAKSAPICK_DAILY_BUDGET_USD", "1")
+    now = lambda: datetime(2026, 11, 27, tzinfo=timezone.utc)
+    def reserve(_):
+        try:
+            DailyBudget(now).current().reserve()
+            return True
+        except BudgetExceeded:
+            return False
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert sum(pool.map(reserve, range(8))) == 2
+    assert DailyBudget(now).current().snapshot()["attempts"] == 2
+
+
+def test_budget_below_minimum_is_rejected(monkeypatch):
+    import pytest
+    monkeypatch.setenv("HAKSAPICK_DAILY_BUDGET_USD", "0.25")
+    with pytest.raises(ValueError, match="invalid_daily_budget"):
+        DailyBudget(lambda: datetime.now(timezone.utc)).current()
+
+
+def test_health_checks_configuration_without_provider_call(monkeypatch, tmp_path):
+    monkeypatch.delenv("HAKSAPICK_CORE_INTERNAL_TOKEN", raising=False)
+    monkeypatch.setenv("HAKSAPICK_PAID_ENABLED", "1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("HAKSAPICK_BUDGET_LEDGER_PATH", str(tmp_path / "ledger.sqlite3"))
+    with TestClient(create_app()) as client:
+        assert client.get("/health").status_code == 503
+        monkeypatch.setenv("HAKSAPICK_CORE_INTERNAL_TOKEN", "test-only-token")
+        assert client.get("/health").json()["detail"] == "provider_not_configured"
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-a-real-secret")
+        assert client.get("/health").json() == {"status": "ok"}
