@@ -5,6 +5,7 @@ import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSna
 import { CobaltSprite, ComposerLight } from './ChatMotion.tsx';
 import { attachBoundaryWheel } from './scrollBoundary.ts';
 import { shouldResurfacePendingProposal } from './proposalPresentation.ts';
+import { loadChatSession, saveChatSession, clearChatSession } from './chatSession.ts';
 
 export interface ChatPanelProps {
   gateway: ChatGateway;
@@ -14,11 +15,14 @@ export interface ChatPanelProps {
   onEditProfile?:()=>void;
   onActivityChange?:(busy:boolean)=>void;
   profileOpen?:boolean;
+  owner?:string;
+  visible?:boolean;
 }
 type ProposalStatus = 'pending' | 'approved' | 'cancelled' | 'superseded' | 'verification-needed';
-type Entry = {
+export type Entry = {
   id: number; role: 'user' | 'assistant'; text: string;
   answer?: ChatResponse; proposalStatus?: ProposalStatus; proposalDisplayAt?: number;
+  targetLabels?:Record<string,string>; failed?:boolean;
 };
 const PROMPTS = [
   'AI 인턴이랑 현장실습 공지를 받고 싶어', '최근 장학금 공지 찾아줘', '현장실습 모집 공지를 관심 조건에 추가해줘',
@@ -27,14 +31,14 @@ function strengthLabel(condition: { polarity: 'include' | 'exclude'; strength: '
   if (condition.polarity === 'include') return condition.strength === 'required' ? '꼭 알려주기' : '우선 추천';
   return condition.strength === 'required' ? '추천 제외' : '가급적 제외';
 }
-function describeChange(change: ChangeOperation, current: ConfirmedSnapshot | null): string {
+function describeChange(change: ChangeOperation): string {
   if (change.operation === 'add') return '조건 추가';
   if (change.operation === 'update') return '조건 수정';
-  const existing = current?.conditions.find(c => c.condition_id === change.target_condition_id);
-  return existing ? '조건 삭제 · ' + existing.text : '조건 삭제 · ' + change.target_condition_id;
+  return '조건 삭제';
 }
-export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel, onEdit }: {
+export function ChangeCard({ answer, status, busy, snapshot, targetLabels, onApprove, onCancel, onEdit }: {
   answer: ChatResponse; status: ProposalStatus; busy: boolean; snapshot: ConfirmedSnapshot | null;
+  targetLabels?:Record<string,string>;
   onApprove: (id: string) => void; onCancel: (id: string) => void; onEdit: () => void;
 }) {
   const proposalId = answer.proposal_id!;
@@ -55,13 +59,13 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
       <ul className="hpc-proposal-rows">
         {answer.proposed_changes.map((change, index) => (
           <li key={proposalId + '-' + index}>
-            <span className={'hpc-change-tag hpc-change-' + change.operation}>{describeChange(change, snapshot)}</span>
+            <span className={'hpc-change-tag hpc-change-' + change.operation}>{describeChange(change)}</span>
             {change.condition ? (
               <div className="hpc-proposal-detail">
                 <strong>{change.condition.text}</strong>
-                <span>{change.condition.polarity === 'include' ? '포함' : '제외'} · {strengthLabel(change.condition)} · {change.condition.scope}</span>
+                <span>{change.condition.polarity === 'include' ? '포함' : '제외'} · {strengthLabel(change.condition)}</span>
               </div>
-            ) : <span className="hpc-proposal-detail">저장한 조건에서 삭제</span>}
+            ) : <div className="hpc-proposal-detail"><strong>{targetLabels?.[change.target_condition_id] ?? snapshot?.conditions.find(c=>c.condition_id===change.target_condition_id)?.text ?? '선택한 관심 조건'}</strong><span>저장한 조건에서 삭제</span></div>}
           </li>
         ))}
       </ul>
@@ -100,23 +104,25 @@ export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:b
     <p className="hpc-search-note">{['current','history','reason'].includes(result.kind??'') ? '저장된 추천 결과예요. 신청할 수 있는지는 최신 원문을 확인해 주세요.' : '공지 원문의 일부를 보여드려요. 모집 여부와 지원 자격은 원문에서 확인해 주세요.'}</p>
   </section>;
 }
-export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEditProfile,onActivityChange,profileOpen=false }: ChatPanelProps) {
+export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEditProfile,onActivityChange,profileOpen=false,owner,visible=true }: ChatPanelProps) {
   const [snapshot, setSnapshot] = useState<ConfirmedSnapshot | null>(null);
   const snapshotCallback=useRef(onSnapshot);snapshotCallback.current=onSnapshot;
   const externalSnapshotRef=useRef(externalSnapshot);externalSnapshotRef.current=externalSnapshot;
   useEffect(()=>{if(snapshot)snapshotCallback.current?.(snapshot);},[snapshot]);
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [entries, setEntries] = useState<Entry[]>(()=>loadChatSession(owner));
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   // This is deliberately separate from approval/cancel busy states.
   const [waitingForReply, setWaitingForReply] = useState(false);
   const [error, setError] = useState('');
-  const nextId = useRef(1);
+  const nextId = useRef(Math.max(0,...entries.map(e=>e.id))+1);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const chatScroll = useRef<HTMLDivElement>(null);
   const requestAbort = useRef<AbortController | null>(null);
+  const sessionReady=useRef(false);
+  useEffect(()=>{if(sessionReady.current)saveChatSession(owner,entries);},[entries,owner]);
 
   // 외부 학적 정보 패널과 채팅은 같은 설정 버전을 사용한다.
   useEffect(()=>{
@@ -135,19 +141,35 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     setLoading(true);
     setLoadError('');
     setSnapshot(externalSnapshotRef.current??null);
-    setEntries([]);
+    sessionReady.current=false;
+    const restored=loadChatSession(owner);
+    setEntries(restored);
     setDraft('');
     setError('');
     setBusy(false);
     setWaitingForReply(false);
-    nextId.current = 1;
-    gateway.getPreferences(controller.signal).then(value => {
-      if (active) setSnapshot(previous=>newerSnapshot(externalSnapshotRef.current?newerSnapshot(previous,externalSnapshotRef.current):previous,value));
+    nextId.current = Math.max(0,...restored.map(e=>e.id))+1;
+    gateway.getPreferences(controller.signal).then(async value => {
+      if (!active) return;
+      setSnapshot(previous=>newerSnapshot(externalSnapshotRef.current?newerSnapshot(previous,externalSnapshotRef.current):previous,value));
+      // Never trust a cached pending card as an active proposal without owner/version verification.
+      const checked=await Promise.all(restored.map(async entry=>{
+        if(entry.proposalStatus!=='pending'||!entry.answer?.proposal_id)return entry;
+        if(entry.answer.base_preference_version!==value.preference_version||!gateway.getPending)
+          return {...entry,proposalStatus:'superseded' as const};
+        try{
+          const pending=await gateway.getPending(entry.answer.proposal_id,controller.signal);
+          return pending&&pending.base_preference_version===value.preference_version
+            ? {...entry,answer:{...entry.answer,proposed_changes:pending.proposed_changes}}
+            : {...entry,proposalStatus:'verification-needed' as const};
+        }catch{return {...entry,proposalStatus:'verification-needed' as const};}
+      }));
+      if(active){sessionReady.current=true;setEntries(checked);saveChatSession(owner,checked);}
     }).catch(() => {
       if (active) setLoadError('관심 조건을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
-    }).finally(() => { if (active) setLoading(false); });
+    }).finally(() => { if (active){sessionReady.current=true;setLoading(false);} });
     return () => { active = false; controller.abort(); requestAbort.current?.abort(); };
-  }, [gateway]);
+  }, [gateway,owner]);
 
   useEffect(() => {
     // Scroll the message viewport only. scrollIntoView also scrolls outer ancestors.
@@ -156,7 +178,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
       viewport.scrollTo({ top: viewport.scrollHeight,
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
-  }, [entries, busy]);
+  }, [entries, busy, visible]);
 
   useEffect(() => {
     const viewport = chatScroll.current;
@@ -173,8 +195,8 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
   }
   async function submit(message: string, explicitNoticeIds?: string[]) {
     const clean = message.trim();
-    if (!clean || busy || !snapshot || profileOpen || clean.length > 2000) return;
-    const history: ChatTurn[] = entries.map(entry => {
+    if (!clean || busy || requestAbort.current || !snapshot || profileOpen || clean.length > 2000) return;
+    const history: ChatTurn[] = entries.filter(entry=>!entry.failed).map(entry => {
       const sources=entry.answer?.search_result?.items.map(item=>`[공지 ID ${item.notice_id}] ${item.title}`).join('\n') ?? '';
       return {role:entry.role, content:(entry.text+(sources?'\n'+sources:'')).slice(0,2000)};
     }).slice(-12);
@@ -195,13 +217,15 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     setError('');
     setBusy(true);
     setWaitingForReply(true);
-    const userId = nextId.current++;
-    setEntries(prev => [...prev, { id: userId, role: 'user', text: clean }]);
+    const retryEntry=entries.at(-1);
+    const userId=retryEntry?.failed&&retryEntry.text===clean?retryEntry.id:nextId.current++;
+    setEntries(prev => [...prev.filter(e=>e.id!==userId), { id: userId, role: 'user', text: clean,failed:true }]);
     try {
       const answer = await gateway.send(clean, history, controller.signal, context);
       if (controller.signal.aborted) return;
       const assistantId = nextId.current++;
       setEntries(prev => [...prev.map(entry=>{
+        if(entry.id===userId)return {...entry,failed:false};
         if (answer.replaced_proposal_id && entry.answer?.proposal_id===answer.replaced_proposal_id)
           return {...entry,proposalStatus:'superseded' as const};
         // Retain the original card during unrelated search/detail/ordinary replies.
@@ -211,10 +235,10 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
         return entry;
       }), {
         id: assistantId, role: 'assistant', text: answer.assistant_message, answer,
-        ...(answer.decision === 'propose' ? { proposalStatus: 'pending' as const } : {}),
+        ...(answer.decision === 'propose' ? { proposalStatus: 'pending' as const, targetLabels:Object.fromEntries(snapshot.conditions.map(c=>[c.condition_id,c.text])) } : {}),
       }]);
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '답변을 받지 못했어요. 다시 시도해 주세요.');
+      if (!controller.signal.aborted) {setDraft(clean);setError(err instanceof Error ? err.message : '답변을 받지 못했어요. 다시 시도해 주세요.');}
     } finally {
       if (!controller.signal.aborted) {
         setBusy(false);
@@ -224,7 +248,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     }
   }
   async function act(proposalId: string, action: 'approve' | 'cancel') {
-    if (busy || profileOpen) return;
+    if (busy || requestAbort.current || profileOpen) return;
     setBusy(true);
     setError('');
     const controller=new AbortController();requestAbort.current=controller;
@@ -278,7 +302,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     <section className="hpc-root" aria-label="HaksaPick 채팅">
       <div className="hpc-heading">
         <div><span className="hpc-eyebrow">MY HAKSAPICK</span><h1 ref={headingRef} tabIndex={-1}>채팅</h1><p>필요한 공지를 찾고, 앞으로 받을 소식을 설정해 보세요.</p></div>
-        <span className="hpc-heading-pill"><Sparkles size={14} aria-hidden="true"/> 맞춤 설정</span>
+        <button type="button" className="hpc-btn" disabled={!available||Boolean(pendingReview)} onClick={()=>{clearChatSession(owner);setEntries([]);setDraft('');setError('');nextId.current=1;}}>새 대화</button>
       </div>
       <div className="hpc-layout">
         <div className="hpc-chat-surface">
@@ -288,7 +312,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
             <span className="hpc-status"><span className="hpc-status-dot"/> 공지 검색 · 관심 설정</span>
           </div>
           <div ref={chatScroll} className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
-            <div className="hpc-intro">
+            {entries.length===0 && <div className="hpc-intro">
               <div className="hpc-intro-icon hpc-intro-icon--orb"><CobaltSprite size="hero" shared /></div>
               <h2>어떤 소식을 찾고 있나요?</h2>
               <p>장학금, 인턴, 학교 행사처럼 관심 있는 소식을 알려주세요.
@@ -299,7 +323,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
                     {prompt}<ArrowRight size={14} aria-hidden="true"/>
                   </button>)}
               </div>
-            </div>
+            </div>}
             {entries.map(entry => (
               <div className={'hpc-message-row hpc-message-' + entry.role} key={entry.id}>
                 {entry.role === 'assistant' && <span className="hpc-mini-avatar" aria-hidden="true"><Sparkles size={13}/></span>}
@@ -311,7 +335,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
                     onDetails={id=>void submit('공지 ID '+id+'의 원문을 자세히 보여줘.',[id])}/>}
                   {entries.filter(proposal => proposal.answer?.decision==='propose' && proposal.proposalStatus
                     && (proposal.proposalDisplayAt ?? proposal.id)===entry.id).map(proposal =>
-                    <ChangeCard key={proposal.answer!.proposal_id} answer={proposal.answer!} status={proposal.proposalStatus!} snapshot={snapshot} busy={busy}
+                    <ChangeCard key={proposal.answer!.proposal_id} answer={proposal.answer!} status={proposal.proposalStatus!} snapshot={snapshot} targetLabels={proposal.targetLabels} busy={!available}
                       onApprove={id => void act(id, 'approve')} onCancel={id => void act(id, 'cancel')} onEdit={editProposal}/>)}
                 </div>
               </div>
@@ -326,7 +350,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
             )}
           </div>
           <div className="hpc-composer-wrap">
-            {error && <div className="hpc-error" role="alert">{error}</div>}
+            {error && <div className="hpc-error" role="alert">{error}{entries.at(-1)?.failed && <button className="hpc-btn" type="button" disabled={!available} onClick={()=>void submit(entries.at(-1)!.text)}>다시 시도</button>}</div>}
             {pendingReview && <div className="hpc-pending-strip" aria-label="검토 대기 중인 관심 조건">
               <ShieldCheck size={18} aria-hidden="true"/>
               <div className="hpc-pending-copy"><strong>검토할 변경안 1건</strong><small>아직 저장되지 않았어요.</small></div>
@@ -362,13 +386,13 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
               <span><strong>내 관심 조건</strong><small>저장한 조건만 표시해요</small></span>
             </div>
             {loading ? <p className="hpc-side-placeholder">조건을 불러오는 중…</p> : snapshot ? <>
-              <div className="hpc-count-line"><strong>{snapshot.conditions.length}<span>개</span></strong><span>설정 버전 {snapshot.preference_version}</span></div>
+              <div className="hpc-count-line"><strong>{snapshot.conditions.length}<span>개</span></strong><span>저장된 조건</span></div>
               {snapshot.conditions.length ?
                 <ul className="hpc-confirmed-list">
                   {snapshot.conditions.map(c =>
                     <li key={c.condition_id}>
                       <span className={'hpc-chip hpc-chip-' + c.polarity}>{c.polarity === 'include' ? '포함' : '제외'}</span>
-                      <div><strong>{c.text}</strong><small>{strengthLabel(c)} · {c.scope}</small></div>
+                      <div><strong>{c.text}</strong><small>{strengthLabel(c)}</small></div>
                     </li>)}
                 </ul> : <div className="hpc-zero-state">
                   <MessageSquareText size={22} aria-hidden="true"/>

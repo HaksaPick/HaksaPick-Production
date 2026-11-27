@@ -32,6 +32,7 @@ export interface ChatGateway {
   getPreferences(signal?: AbortSignal): Promise<ConfirmedSnapshot>;
   saveProfile?(version: number, profile: AcademicProfile, signal?: AbortSignal): Promise<ConfirmedSnapshot>;
   send(message: string, history: ChatTurn[], signal?: AbortSignal, context?: DialogueContext): Promise<ChatResponse>;
+  getPending?(proposalId:string, signal?:AbortSignal):Promise<ChatResponse|null>;
   approve(proposalId: string, signal?: AbortSignal): Promise<void>;
   cancel(proposalId: string, signal?: AbortSignal): Promise<void>;
 }
@@ -188,6 +189,16 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
           ...(context?.active_proposal_id ? { active_proposal_id: context.active_proposal_id } : {}),
           ...(context?.unresolved_question ? { unresolved_question: context.unresolved_question } : {}),
           ...(ids?.length ? {recent_notice_ids:ids} : {}) }, signal));
+    },
+    async getPending(proposalId,signal) {
+      if(!nonempty(proposalId,128)) return null;
+      const response=await requestApi(basePath+'/proposals/'+encodeURIComponent(proposalId),{method:'GET',signal});
+      if(response.status===404 || response.status===410){await response.body?.cancel();return null;}
+      if(!response.ok){await response.body?.cancel();throw Error('변경안을 확인하지 못했어요.');}
+      const body=unwrap(await response.json());
+      if(!record(body)||body.proposal_id!==proposalId)throw Error('변경안 응답 형식이 올바르지 않아요.');
+      return parseChatResponse({decision:'propose',assistant_message:'검토 중인 변경안이에요. 확인 후 승인해 주세요.',
+        proposed_changes:body.operations,proposal_id:body.proposal_id,base_preference_version:body.base_preference_version,clarification:null});
     },
     async approve(proposalId, signal) {
       if (!nonempty(proposalId, 128)) throw Error('승인할 변경안 ID가 올바르지 않습니다.');

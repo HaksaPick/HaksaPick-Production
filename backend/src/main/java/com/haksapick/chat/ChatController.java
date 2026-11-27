@@ -52,6 +52,14 @@ public class ChatController {
         return chat.send(owner, message, traceId);
     }
 
+    @GetMapping("/proposals/{proposalId}")
+    public ProposalContext pending(@AuthenticationPrincipal Jwt jwt,@PathVariable String proposalId) {
+        String owner=owner(jwt);
+        var result=preferences.activeProposal(owner,proposalId,preferences.read(owner).preference_version());
+        if(result==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return result;
+    }
+
     @PostMapping("/proposals/{proposalId}/approve")
     public Snapshot approve(@AuthenticationPrincipal Jwt jwt, @PathVariable String proposalId) {
         return preferences.approve(owner(jwt), proposalId);

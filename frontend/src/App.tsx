@@ -226,14 +226,15 @@ export default function App() {
             loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner)setMessage(ok?'새 추천을 요청했어요. 결과가 준비되면 목록에 표시돼요.':'추천을 요청하지 못했어요. 다시 시도해 주세요.');}}
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
-        ) : <PreferencesPage {...pageProps} key={guestUserId??'none'} gateway={gateway} externalSnapshot={profile??null} onEditProfile={()=>setProfileOpen(true)}
+        ) : null}
+        {ready && guestUserId && <div hidden={route.page!=='preferences'}><PreferencesPage {...pageProps} key={guestUserId} owner={guestUserId} visible={route.page==='preferences'} gateway={gateway} externalSnapshot={profile??null} onEditProfile={()=>setProfileOpen(true)}
             onActivityChange={setChatBusy} profileOpen={profileOpen}
             onSnapshot={snapshot=>{
               if(guestUserId && identityRef.current===guestUserId){
                 setProfileError(false);
                 setProfileState(prev=>({owner:guestUserId,snapshot:newerSnapshot(prev?.owner===guestUserId?prev.snapshot:null,snapshot)}));
               }
-            }}/>}
+            }}/></div>}
         {profileOpen && ready && guestUserId && <ProfileDrawer key={guestUserId}
           snapshot={profile??null} error={profileError} onRetry={()=>setProfileRetry(v=>v+1)}
           onDismiss={()=>setProfileOpen(false)} onSkip={dismissProfileIntro}

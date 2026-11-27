@@ -32,7 +32,7 @@ export function AcademicProfileForm({profile,disabled,save,onDismiss,onSavingCha
         onChange={e=>setDraft(p=>({...p,department:e.target.value}))}/></label>
       <div className="hw-profile-field-grid">
         <label className="hw-profile-field">학년<select value={draft.year??''} onChange={e=>setDraft(p=>({...p,year:e.target.value?Number(e.target.value):null}))}>
-          <option value="">선택 안 함</option>{Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1}학년</option>)}
+          <option value="">선택 안 함</option>{Array.from({length:4},(_,i)=><option key={i+1} value={i+1}>{i+1}학년</option>)}<optgroup label="초과 학년">{Array.from({length:6},(_,i)=><option key={i+5} value={i+5}>{i+5}학년</option>)}</optgroup>
         </select></label>
         <label className="hw-profile-field">학적 상태<select value={draft.enrollment_status??''} onChange={e=>setDraft(p=>({...p,enrollment_status:(e.target.value||null) as AcademicProfile['enrollment_status']}))}>
           <option value="">선택 안 함</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
