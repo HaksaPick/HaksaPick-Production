@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+from uuid import UUID
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
@@ -198,7 +199,22 @@ def build(env, local=False):
     checked(command, "frontend", env)
 
 
+def integration_owner(args):
+    if not args.paid_integration:
+        if args.test_owner is not None:
+            raise ValueError("--test-owner requires --paid-integration")
+        return None
+    try:
+        owner = str(UUID(args.test_owner or ""))
+    except ValueError:
+        raise ValueError("--paid-integration requires --test-owner with the current guest user UUID") from None
+    if owner != args.test_owner:
+        raise ValueError("Use the exact guest user UUID.")
+    return owner
+
+
 def run(args):
+    owner = integration_owner(args)
     env = base_env()
     if args.build_only:
         build(env)
@@ -219,7 +235,7 @@ def run(args):
              (("CORE_PORT", "18000"), ("BACKEND_PORT", "18080"), ("FRONTEND_PORT", "5175"))]
     verify_ports(ports)
     core_port, backend_port, frontend_port = ports
-    paid = args.paid_chat or args.paid_smoke
+    paid = args.paid_chat or args.paid_smoke or args.paid_integration
     token = config_value(config, "HAKSAPICK_CORE_INTERNAL_TOKEN") or secrets.token_hex(32)
     if len(token) < 32:
         raise ValueError("Internal token must be at least 32 characters.")
@@ -234,7 +250,7 @@ def run(args):
             raise ValueError("A key and bounded daily budget (USD 0.44096–20, 1–200 calls) are required.")
         ledger = config_value(config, "HAKSAPICK_BUDGET_LEDGER_PATH", str(RUNTIME / "ai-budget.sqlite3"))
         core.update(ANTHROPIC_API_KEY=key, HAKSAPICK_PAID_ENABLED="1",
-                    HAKSAPICK_RECOMMENDATION_ENABLED="1" if args.paid_smoke else "0",
+                    HAKSAPICK_RECOMMENDATION_ENABLED="1" if args.paid_smoke or owner else "0",
                     HAKSAPICK_DAILY_MAX_CALLS=str(calls), HAKSAPICK_DAILY_BUDGET_USD=str(budget),
                     HAKSAPICK_BUDGET_LEDGER_PATH=str(Path(ledger).expanduser().resolve()))
     db_test("com.haksapick.SharedDatabaseRollbackTest", "HAKSAPICK_RUN_SHARED_DB_SMOKE", db)
@@ -270,9 +286,13 @@ def run(args):
         jars = [p for p in (ROOT / "backend/build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
         if len(jars) != 1:
             raise RuntimeError("Expected exactly one executable backend JAR; clean stale build artifacts.")
+        scoped_args = []
+        if owner:
+            backend["B_RECOMMENDATION_WORKER_ENABLED"] = "true"
+            scoped_args = [f"--haksapick.recommendation.test-owner={owner}"]
         backend_proc = services.start("backend", [tool("java"), "-jar", str(jars[0]),
             "--spring.profiles.active=dev,supabase", "--server.address=127.0.0.1",
-            f"--server.port={backend_port}"], "backend", backend)
+            f"--server.port={backend_port}", *scoped_args], "backend", backend)
         wait_http(f"http://127.0.0.1:{backend_port}/api/tools/haksapick/me", 401, backend_proc)
         front = services.start("frontend", [tool("npm"), "run", "preview", "--", "--host",
             "127.0.0.1", "--port", str(frontend_port), "--strictPort", "--outDir", "dist-local"],
@@ -280,7 +300,9 @@ def run(args):
         address = f"http://127.0.0.1:{frontend_port}/tools/haksapick/"
         wait_http(address, 200, front)
         wait_http(f"http://127.0.0.1:{frontend_port}/api/tools/haksapick/me", 401, front)
-        print(f"READY: {address}\nLoopback integration only; real shared DB. Worker OFF.\n"
+        mode_label = ("Scoped worker ON (one guest, max 5 paid notice attempts per launch; recovery OFF)."
+                      if owner else "Worker OFF.")
+        print(f"READY: {address}\nLoopback integration only; real shared DB. {mode_label}\n"
               "Logs: .runtime/*.log | Ctrl+C stops all three services.", flush=True)
         while all(p.poll() is None for p in services.processes):
             time.sleep(1)
@@ -296,6 +318,8 @@ def main():
     mode.add_argument("--smoke-only", action="store_true", help="real DB rollback, no paid calls")
     mode.add_argument("--paid-smoke", action="store_true", help="bounded real Claude test, no shared worker")
     mode.add_argument("--paid-chat", action="store_true", help="start local built UI with real Claude chat")
+    mode.add_argument("--paid-integration", action="store_true", help="real chat and recommendation for one explicit guest only")
+    parser.add_argument("--test-owner", help="exact guest user UUID, required for --paid-integration")
     args = parser.parse_args()
     try:
         run(args)
