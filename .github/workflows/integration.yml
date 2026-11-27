@@ -1,0 +1,59 @@
+name: Integration checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transfer-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No development material in Production
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python - <<'PY'
+          import os, subprocess
+          paths = subprocess.check_output(["git","diff","--name-only","--diff-filter=ACMR",os.environ["BASE_SHA"]+"...HEAD"],text=True).splitlines()
+          forbidden = [p for p in paths if
+              (p.lower().endswith(".md") and p != "README.md")
+              or p.startswith(("docs/","quality/","archive/","core/evaluation/","backend/integration-examples/","frontend/scripts/"))
+              or p in ("core/app/dev_mock.py","core/app/dev_claude.py","core/app/llm/local_demo.py","frontend/src/features/chat/previewGateway.ts")]
+          if forbidden: raise SystemExit("Forbidden transfer: "+", ".join(forbidden))
+          print("Transfer scope passed")
+          PY
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: chmod +x gradlew && ./gradlew test --console=plain
+        working-directory: backend
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install poetry
+      - run: poetry install && poetry run pytest -q
+        working-directory: core
+        env:
+          HAKSAPICK_PAID_ENABLED: '0'
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm run lint && npm test && npm run build
+        working-directory: frontend
