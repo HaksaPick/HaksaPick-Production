@@ -7,9 +7,9 @@ import type { Notice } from './types';
 export type TabBucket = 'recommend' | 'review' | 'ineligible';
 
 export const BUCKET_TABS: { id: TabBucket; label: string; empty: string; itemsLabel: string }[] = [
-  { id: 'recommend', label: '추천', empty: '추천 공지가 없어요', itemsLabel: '참고 사항' },
+  { id: 'recommend', label: '추천', empty: '아직 추천된 공지가 없어요', itemsLabel: '참고 사항' },
   { id: 'review', label: '확인 필요', empty: '확인이 필요한 공지가 없어요', itemsLabel: '확인할 내용' },
-  { id: 'ineligible', label: '자격 미충족', empty: '자격 미충족 공지가 없어요', itemsLabel: '충족하지 못한 조건' },
+  { id: 'ineligible', label: '자격 미충족', empty: '지원 조건에 맞지 않는 공지가 없어요', itemsLabel: '충족하지 못한 조건' },
 ];
 
 const isTab = (value: unknown): value is TabBucket => BUCKET_TABS.some(t => t.id === value);

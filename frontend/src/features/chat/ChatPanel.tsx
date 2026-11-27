@@ -43,14 +43,14 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
       <div className="hpc-proposal-head">
         <span className="hpc-proposal-title"><ShieldCheck size={17} aria-hidden="true"/> 조건 변경안</span>
         <span className="hpc-proposal-status">
-          {status === 'pending' ? '검토 대기' : status === 'approved' ? '승인 확인' : status === 'cancelled' ? '취소됨' : status === 'superseded' ? '새 변경안으로 교체됨' : '서버 재확인 필요'}
+          {status === 'pending' ? '검토 대기' : status === 'approved' ? '승인 확인' : status === 'cancelled' ? '취소됨' : status === 'superseded' ? '변경안 교체됨' : '확인 필요'}
         </span>
       </div>
       <p className="hpc-proposal-explainer">
-        {status === 'pending' ? '아직 확정된 설정에 반영되지 않은 제안입니다.'
-          : status === 'approved' ? '승인한 변경안입니다.'
-          : status === 'cancelled' ? '취소한 변경안입니다.'
-          : status === 'superseded' ? '새로운 변경안으로 교체되어 더 이상 승인할 수 없습니다.' : '승인 후 서버 상태를 확인하지 못한 변경안입니다.'}
+        {status === 'pending' ? '아직 저장하지 않은 변경안이에요.'
+          : status === 'approved' ? '변경안을 승인했어요.'
+          : status === 'cancelled' ? '변경안을 취소했어요.'
+          : status === 'superseded' ? '새 변경안이 있어요. 이전 변경안은 적용할 수 없어요.' : '승인 결과를 아직 확인하지 못했어요.'}
       </p>
       <ul className="hpc-proposal-rows">
         {answer.proposed_changes.map((change, index) => (
@@ -61,7 +61,7 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
                 <strong>{change.condition.text}</strong>
                 <span>{change.condition.polarity === 'include' ? '포함' : '제외'} · {strengthLabel(change.condition)} · {change.condition.scope}</span>
               </div>
-            ) : <span className="hpc-proposal-detail">확정 조건에서 제외 요청</span>}
+            ) : <span className="hpc-proposal-detail">저장한 조건에서 삭제</span>}
           </li>
         ))}
       </ul>
@@ -72,9 +72,9 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
           <button type="button" className="hpc-btn hpc-btn-subtle" disabled={busy} onClick={() => onCancel(proposalId)}><X size={15} aria-hidden="true"/> {answer.search_result ? '이번에만 보기' : '취소'}</button>
         </div>
       ) : <p className="hpc-proposal-ended">
-        {status === 'approved' ? '서버에서 확정 조건을 다시 조회해 반영했습니다.'
-          : status === 'cancelled' ? '변경안을 취소했으며 확정 조건에는 반영하지 않았습니다.'
-          : status === 'superseded' ? '가장 최근 변경안을 확인해 주세요.' : '승인 요청 결과를 확인하려면 최신 조건을 다시 조회하세요.'}
+        {status === 'approved' ? '저장된 관심 조건을 확인했어요.'
+          : status === 'cancelled' ? '기존 관심 조건은 그대로 유지돼요.'
+          : status === 'superseded' ? '새 변경안을 확인해 주세요.' : '저장 결과를 확인하려면 조건을 다시 불러와 주세요.'}
       </p>}
     </section>
   );
@@ -84,20 +84,20 @@ export function ChangeCard({ answer, status, busy, snapshot, onApprove, onCancel
 export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:boolean;onDetails:(id:string)=>void}) {
   if(result.status!=='found') return null;
   return <section className="hpc-search-results" aria-label="공지 검색 결과">
-    <div className="hpc-search-heading"><strong>{result.synthetic?'가상 공지 · ':''}{result.kind==='current'?'맞춤 공지':result.kind==='history'?'과거 추천':result.kind==='reason'?'추천 판단 기록':'찾은 공지'} {result.items.length}건</strong><span>{result.limited ? '일부 검색 결과' : '검색 범위 내 결과'}</span></div>
+    <div className="hpc-search-heading"><strong>{result.synthetic?'가상 공지 · ':''}{result.kind==='current'?'맞춤 공지':result.kind==='history'?'과거 추천':result.kind==='reason'?'추천 판단 기록':'찾은 공지'} {result.items.length}건</strong><span>{result.limited ? '일부 검색 결과' : '검색 결과'}</span></div>
     {result.items.map(item => <article className="hpc-source-card" key={item.notice_id}>
       <div className="hpc-source-meta">{item.site_name || item.site_id} · 게시일 {item.posted_at}</div>
       {result.synthetic ? <strong className="hpc-source-title">{item.title}</strong> : <a className="hpc-source-title" href={item.source_url} target="_blank" rel="noopener noreferrer">{item.title}</a>}
       <p className="hpc-source-excerpt">{item.excerpt}</p>
       <div className="hpc-source-actions">
-        {result.synthetic ? <span>가상 원문 · 실제 링크 없음</span> : <a href={item.source_url} target="_blank" rel="noopener noreferrer">공지 원문 <ArrowRight size={14}/></a>}
+        {result.synthetic ? <span>테스트 공지 · 원문 링크 없음</span> : <a href={item.source_url} target="_blank" rel="noopener noreferrer">공지 원문 <ArrowRight size={14}/></a>}
         <button type="button" disabled={busy} onClick={()=>onDetails(item.notice_id)}>이 공지 자세히 보기</button>
       </div>
       {!result.synthetic && !!item.alternate_sources?.length && <div className="hpc-source-meta">
-        유사 게시 공지: {item.alternate_sources.map((source,i)=><span key={source.source_url+i}>{i>0?' · ':''}<a href={source.source_url} target="_blank" rel="noopener noreferrer">{source.site_name}</a></span>)}
+        비슷한 공지: {item.alternate_sources.map((source,i)=><span key={source.source_url+i}>{i>0?' · ':''}<a href={source.source_url} target="_blank" rel="noopener noreferrer">{source.site_name}</a></span>)}
       </div>}
     </article>)}
-    <p className="hpc-search-note">{['current','history','reason'].includes(result.kind??'') ? '저장된 추천 판단입니다. 신청 가능 여부는 최신 원문을 확인해 주세요.' : '수집된 공지의 원문 일부입니다. 모집 중 여부와 지원 자격은 원문을 확인해 주세요.'}</p>
+    <p className="hpc-search-note">{['current','history','reason'].includes(result.kind??'') ? '저장된 추천 결과예요. 신청할 수 있는지는 최신 원문을 확인해 주세요.' : '공지 원문의 일부를 보여드려요. 모집 여부와 지원 자격은 원문에서 확인해 주세요.'}</p>
   </section>;
 }
 export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEditProfile,onActivityChange,profileOpen=false }: ChatPanelProps) {
@@ -144,7 +144,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     gateway.getPreferences(controller.signal).then(value => {
       if (active) setSnapshot(previous=>newerSnapshot(externalSnapshotRef.current?newerSnapshot(previous,externalSnapshotRef.current):previous,value));
     }).catch(() => {
-      if (active) setLoadError('확정 조건을 불러오지 못했습니다. 연결 상태를 확인해 주세요.');
+      if (active) setLoadError('관심 조건을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); requestAbort.current?.abort(); };
   }, [gateway]);
@@ -168,7 +168,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
     setLoadError('');
     const controller=new AbortController();requestAbort.current=controller;
     try { const value=await gateway.getPreferences(controller.signal);if(!controller.signal.aborted)setSnapshot(previous=>newerSnapshot(previous,value)); }
-    catch { if(!controller.signal.aborted){setSnapshot(null);setLoadError('확정 조건을 다시 불러오지 못했습니다.');} }
+    catch { if(!controller.signal.aborted){setSnapshot(null);setLoadError('관심 조건을 불러오지 못했어요.');} }
     finally { if(!controller.signal.aborted)setLoading(false);if(requestAbort.current===controller)requestAbort.current=null; }
   }
   async function submit(message: string, explicitNoticeIds?: string[]) {
@@ -214,7 +214,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
         ...(answer.decision === 'propose' ? { proposalStatus: 'pending' as const } : {}),
       }]);
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '채팅 요청에 실패했습니다.');
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '답변을 받지 못했어요. 다시 시도해 주세요.');
     } finally {
       if (!controller.signal.aborted) {
         setBusy(false);
@@ -247,11 +247,11 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
           setEntries(prev => prev.map(entry =>
             entry.answer?.proposal_id === proposalId ? { ...entry, proposalStatus: 'approved' } : entry));
         } catch {
-          if(!controller.signal.aborted)setLoadError('승인 요청은 처리됐지만 최신 확정 조건을 조회하지 못했습니다. 재조회해 주세요.');
+          if(!controller.signal.aborted)setLoadError('승인 요청은 처리됐지만 저장 결과를 확인하지 못했어요. 관심 조건을 다시 불러와 주세요.');
         }
       }
     } catch (err) {
-      if(!controller.signal.aborted)setError(err instanceof Error ? err.message : '요청을 완료하지 못했습니다.');
+      if(!controller.signal.aborted)setError(err instanceof Error ? err.message : '요청을 완료하지 못했어요. 다시 시도해 주세요.');
     } finally { if(!controller.signal.aborted)setBusy(false);if(requestAbort.current===controller)requestAbort.current=null; }
   }
   function editProposal() {
@@ -277,22 +277,22 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
   return (
     <section className="hpc-root" aria-label="HaksaPick 채팅">
       <div className="hpc-heading">
-        <div><span className="hpc-eyebrow">MY HAKSAPICK</span><h1 ref={headingRef} tabIndex={-1}>채팅</h1><p>관심 있는 학교 소식을 대화로 정리하고, 확인한 뒤 적용하세요.</p></div>
-        <span className="hpc-heading-pill"><Sparkles size={14} aria-hidden="true"/> 관심 조건 맞춤 설정</span>
+        <div><span className="hpc-eyebrow">MY HAKSAPICK</span><h1 ref={headingRef} tabIndex={-1}>채팅</h1><p>필요한 공지를 찾고, 앞으로 받을 소식을 설정해 보세요.</p></div>
+        <span className="hpc-heading-pill"><Sparkles size={14} aria-hidden="true"/> 맞춤 설정</span>
       </div>
       <div className="hpc-layout">
         <div className="hpc-chat-surface">
           <div className="hpc-chat-header">
             <div className="hpc-agent-logo"><MessageSquareText size={20} aria-hidden="true"/></div>
-            <div className="hpc-agent-title"><strong>HaksaPick AI</strong><span>학사 소식을 위한 개인화 도우미</span></div>
-            <span className="hpc-status"><span className="hpc-status-dot"/> 공지 탐색 및 관심 설정</span>
+            <div className="hpc-agent-title"><strong>HaksaPick AI</strong><span>학교 소식 도우미</span></div>
+            <span className="hpc-status"><span className="hpc-status-dot"/> 공지 검색 · 관심 설정</span>
           </div>
           <div ref={chatScroll} className="hpc-chat-scroll" role="log" aria-label="채팅 대화" aria-live="polite">
             <div className="hpc-intro">
               <div className="hpc-intro-icon hpc-intro-icon--orb"><CobaltSprite size="hero" shared /></div>
-              <h2>어떤 학교 소식이 필요하세요?</h2>
-              <p>필요한 공지를 찾아보거나 관심 있는 주제를 말씀해 주세요.
-                <br className="hpc-desktop-break"/> 앞으로도 받고 싶은 소식은 확인 후 관심 조건으로 저장할 수 있어요.</p>
+              <h2>어떤 소식을 찾고 있나요?</h2>
+              <p>장학금, 인턴, 학교 행사처럼 관심 있는 소식을 알려주세요.
+                <br className="hpc-desktop-break"/> 계속 받고 싶은 소식은 관심 조건으로 저장할 수 있어요.</p>
               <div className="hpc-prompt-list" aria-label="예시 질문">
                 {PROMPTS.map(prompt =>
                   <button type="button" key={prompt} disabled={!available} onClick={() => void submit(prompt)}>
@@ -306,7 +306,7 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
                 <div className="hpc-message-body">
                   <div className="hpc-bubble">{entry.role==='assistant' ? entry.text.replace(/\*\*([^*\n]+)\*\*/g,'$1') : entry.text}</div>
                   {entry.answer?.decision === 'ask' &&
-                    <p className="hpc-message-hint"><CircleHelp size={15} aria-hidden="true"/> 추가 확인이 필요한 질문입니다. 아직 어떤 조건도 바꾸지 않았어요.</p>}
+                    <p className="hpc-message-hint"><CircleHelp size={15} aria-hidden="true"/> 조금 더 알려주세요. 관심 조건은 아직 바꾸지 않았어요.</p>}
                   {entry.answer?.search_result && <SearchCards result={entry.answer.search_result} busy={busy}
                     onDetails={id=>void submit('공지 ID '+id+'의 원문을 자세히 보여줘.',[id])}/>}
                   {entries.filter(proposal => proposal.answer?.decision==='propose' && proposal.proposalStatus
@@ -319,17 +319,17 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
             {waitingForReply ? (
               <div className="hpc-thinking hpc-thinking-with-orb" role="status" aria-live="polite">
                 <CobaltSprite size="thinking" thinking />
-                <span>HaksaPick이 답변을 정리하고 있어요…</span>
+                <span>답변을 준비하고 있어요…</span>
               </div>
             ) : busy && (
-              <div className="hpc-thinking" role="status"><LoaderCircle size={15} className="hpc-spin" aria-hidden="true"/> 변경 요청을 처리하고 있어요…</div>
+              <div className="hpc-thinking" role="status"><LoaderCircle size={15} className="hpc-spin" aria-hidden="true"/> 요청을 처리하고 있어요…</div>
             )}
           </div>
           <div className="hpc-composer-wrap">
             {error && <div className="hpc-error" role="alert">{error}</div>}
             {pendingReview && <div className="hpc-pending-strip" aria-label="검토 대기 중인 관심 조건">
               <ShieldCheck size={18} aria-hidden="true"/>
-              <div className="hpc-pending-copy"><strong>관심 조건 변경안 1건</strong><small>아직 저장되지 않았어요.</small></div>
+              <div className="hpc-pending-copy"><strong>검토할 변경안 1건</strong><small>아직 저장되지 않았어요.</small></div>
               <button type="button" className="hpc-btn hpc-review-pending" disabled={!available}
                 onClick={reviewPending}>변경안 확인 <ArrowRight size={14} aria-hidden="true"/></button>
             </div>}
@@ -338,28 +338,28 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
               <label className="hpc-sr-only" htmlFor="hpc-message-input">채팅 메시지</label>
               <textarea id="hpc-message-input" ref={textarea} value={draft} rows={2} maxLength={2000}
                 disabled={!available} onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown}
-                placeholder={loading ? '조건을 확인하는 중입니다…' : !snapshot ? '연결을 확인해 주세요' : '관심 조건 설정 또는 공지 조회 요청을 입력하세요…'}/>
+                placeholder={loading ? '관심 조건을 불러오는 중…' : !snapshot ? '연결을 확인해 주세요' : '찾고 싶은 소식이나 관심 조건을 알려주세요…'}/>
               <button type="submit" aria-label="메시지 전송" title="메시지 전송" disabled={!available || !draft.trim()}><Send size={18} aria-hidden="true"/></button>
             </form>
             </ComposerLight>
             <p className="hpc-composer-note">
-              <span><ShieldCheck size={13} aria-hidden="true"/> 명시적으로 승인한 조건만 적용됩니다.</span>
+              <span><ShieldCheck size={13} aria-hidden="true"/> 승인한 조건만 저장돼요.</span>
               <span>Enter 전송 · Shift+Enter 줄바꿈</span>
             </p>
           </div>
         </div>
         <aside className="hpc-aside" aria-label="확정 관심 조건">
           {snapshot && onEditProfile && <section className="hpc-side-card hw-chat-profile" aria-label="기본 학적 정보">
-            <div className="hw-chat-profile-heading"><strong>내 학적 정보</strong><span>선택</span></div>
+            <div className="hw-chat-profile-heading"><strong>내 정보</strong><span>선택</span></div>
             <p>{academicProfileSummary(snapshot.academic_profile)}</p>
             <button type="button" className="hpc-btn" disabled={busy||loading||profileOpen} onClick={onEditProfile}>
-              {snapshot.academic_profile ? '학적 정보 수정' : '학적 정보 설정'}
+              {snapshot.academic_profile ? '내 정보 수정' : '내 정보 설정'}
             </button>
           </section>}
           <div className="hpc-side-card">
             <div className="hpc-side-head">
               <span className="hpc-side-icon"><CheckCircle2 size={18} aria-hidden="true"/></span>
-              <span><strong>내 관심 조건</strong><small>확정된 설정만 표시합니다</small></span>
+              <span><strong>내 관심 조건</strong><small>저장한 조건만 표시해요</small></span>
             </div>
             {loading ? <p className="hpc-side-placeholder">조건을 불러오는 중…</p> : snapshot ? <>
               <div className="hpc-count-line"><strong>{snapshot.conditions.length}<span>개</span></strong><span>설정 버전 {snapshot.preference_version}</span></div>
@@ -372,21 +372,21 @@ export function ChatPanel({ gateway,headingRef,onSnapshot,externalSnapshot,onEdi
                     </li>)}
                 </ul> : <div className="hpc-zero-state">
                   <MessageSquareText size={22} aria-hidden="true"/>
-                  <strong>아직 확정된 조건이 없어요</strong>
-                  <p>대화에서 원하는 소식을 정리하고 변경안을 승인하면 이곳에서 확인할 수 있어요.</p>
+                  <strong>아직 저장한 관심 조건이 없어요</strong>
+                  <p>받고 싶은 소식을 알려주세요. 변경안을 승인하면 여기에 표시돼요.</p>
                 </div>}
             </> : <div className="hpc-side-failure" role="alert">
-              <p>{loadError || '확정 조건을 확인할 수 없습니다.'}</p>
-              <button type="button" className="hpc-btn" onClick={() => void refresh()}><RotateCcw size={14} aria-hidden="true"/> 다시 조회</button>
+              <p>{loadError || '관심 조건을 불러오지 못했어요.'}</p>
+              <button type="button" className="hpc-btn" onClick={() => void refresh()}><RotateCcw size={14} aria-hidden="true"/> 다시 불러오기</button>
             </div>}
             {snapshot && loadError && <div className="hpc-side-failure" role="alert">
               <p>{loadError}</p>
-              <button type="button" className="hpc-btn" onClick={() => void refresh()}><RotateCcw size={14} aria-hidden="true"/> 다시 조회</button>
+              <button type="button" className="hpc-btn" onClick={() => void refresh()}><RotateCcw size={14} aria-hidden="true"/> 다시 불러오기</button>
             </div>}
           </div>
           <div className="hpc-side-tip">
             <div><Info size={16} aria-hidden="true"/><strong>알아두세요</strong></div>
-            <p>채팅에서 “응”, “좋아”라고 답해도 조건이 자동 저장되지 않습니다. 변경안을 확인하고 <b>승인하고 적용</b>을 눌러야 합니다.</p>
+            <p>채팅에서 동의해도 조건은 자동 저장되지 않아요. 변경안을 확인하고 <b>승인하고 적용</b>을 눌러 주세요.</p>
           </div>
         </aside>
       </div>

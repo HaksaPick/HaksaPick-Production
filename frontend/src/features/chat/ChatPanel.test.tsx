@@ -14,7 +14,7 @@ test('production chat renders explicit approval and no standalone header',()=>{
   };
   const html=renderToStaticMarkup(createElement(ChatPanel,{gateway}));
   assert.match(html,/채팅/);
-  assert.match(html,/명시적으로 승인한 조건만 적용/);
+  assert.match(html,/승인한 조건만 저장/);
   assert.doesNotMatch(html,/시연 모드|개발용 Mock/);
 });
 test('profile is optional and can be edited',()=>{

@@ -153,11 +153,11 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
     });
     if (!response.ok) {
       await response.body?.cancel();
-      if (response.status === 429) throw Error('요청이 너무 많거나 처리 중이에요. 잠시 후 다시 시도해 주세요.');
-      if (response.status === 413) throw Error('대화 문맥이 너무 길어요. 요청 내용을 줄이거나 새 대화를 시작해 주세요.');
-      if (response.status === 409) throw Error('관심 조건 버전이 변경됐어요. 최신 조건을 다시 확인해 주세요.');
-      if (response.status === 404 || response.status === 501) throw Error('채팅 API가 아직 연결되지 않았습니다.');
-      throw Error('서버 요청에 실패했습니다. 잠시 후 다시 확인해 주세요.');
+      if (response.status === 429) throw Error('요청이 많아 처리하기 어려워요. 잠시 후 다시 시도해 주세요.');
+      if (response.status === 413) throw Error('대화가 너무 길어요. 요청을 줄이거나 새로고침해 주세요.');
+      if (response.status === 409) throw Error('설정이 바뀌었어요. 최신 관심 조건을 다시 불러와 주세요.');
+      if (response.status === 404 || response.status === 501) throw Error('채팅 기능이 아직 연결되지 않았어요.');
+      throw Error('요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
     const body: unknown = await response.json();
     return unwrap(body);
@@ -167,11 +167,11 @@ export function createHttpChatGateway({ requestApi, unwrap, basePath = CHAT_BASE
     async saveProfile(baseVersion, profile, signal) {
       if(!version(baseVersion) || parseProfile(profile)===null) throw Error('학적 정보를 확인해 주세요.');
       const saved=parsePreferences(await request('/preferences/profile','POST',{preference_version:baseVersion,academic_profile:profile},signal));
-      if(saved.academic_profile==null) throw Error('학적 정보 저장을 확인하지 못했습니다.');
+      if(saved.academic_profile==null) throw Error('학적 정보가 저장됐는지 확인하지 못했어요.');
       return saved;
     },
     async send(message, history, signal, context) {
-      if (!nonempty(message)) throw Error('메시지는 1~2,000자 이내로 입력해 주세요.');
+      if (!nonempty(message)) throw Error('메시지를 1~2,000자 이내로 입력해 주세요.');
       const turns = history.slice(-12);
       if (!turns.every(t => ['user', 'assistant'].includes(t.role) && nonempty(t.content))) {
         throw Error('전달할 대화 기록이 올바르지 않습니다.');

@@ -63,7 +63,7 @@ test('approve sends proposal ID only, without trusting client operations', async
   assert.equal(calls[0].options?.body, undefined);
 });
 test('404/409 Backend errors cannot be represented as successful approvals', async () => {
-  for (const [status, pattern] of [[404, /아직 연결/], [409, /버전/]] as const) {
+  for (const [status, pattern] of [[404, /아직 연결/], [409, /설정이 바뀌었어요/]] as const) {
     const gateway = createHttpChatGateway({
       requestApi: async () => new Response(null, { status }), unwrap: body => body,
     });

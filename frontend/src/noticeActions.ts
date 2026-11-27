@@ -57,7 +57,7 @@ export function createNoticeActions(service: NoticeService, {
       applyNotices({...next,items:[...byId.values()]});
       return true;
     }catch{
-      if(request===noticesRequest&&startedIn===lifecycle)setSyncError('추가 공지를 불러오지 못했어요.');
+      if(request===noticesRequest&&startedIn===lifecycle)setSyncError('공지를 더 불러오지 못했어요. 다시 시도해 주세요.');
       return false;
     }
   }
@@ -77,7 +77,7 @@ export function createNoticeActions(service: NoticeService, {
     } catch {
       if (request === alertsRequest) {
         if (background) {
-          setSyncError('알림 갱신에 실패했어요. 현재 목록은 이전 조회 결과예요. 다시 갱신해 주세요.');
+          setSyncError('새 알림을 불러오지 못했어요. 이전 목록을 보여드리고 있어요.');
         } else {
           setStatus('error');
           setMessage('최신 알림 상태를 확인하지 못했어요. 다시 불러와 주세요.');
@@ -102,7 +102,7 @@ export function createNoticeActions(service: NoticeService, {
       return true;
     } catch {
       if (request === noticesRequest && startedIn === lifecycle) {
-        setSyncError('맞춤 공지 갱신에 실패했어요. 현재 목록은 이전 조회 결과예요. 다시 갱신해 주세요.');
+        setSyncError('새 공지를 불러오지 못했어요. 이전 목록을 보여드리고 있어요.');
       }
       return false;
     }
@@ -144,11 +144,11 @@ export function createNoticeActions(service: NoticeService, {
     const applied = await refreshAlerts();
     if (!applied || request !== readRequest) return;
     if (writeFailed) {
-      setMessage('읽음 요청의 성공 여부를 확인하지 못했어요. 갱신된 상태를 확인하고 다시 시도해 주세요.');
+      setMessage('읽음으로 표시됐는지 확인하지 못했어요. 목록을 다시 확인해 주세요.');
     } else if (result && result.updatedCount !== 0) {
       setMessage(result.persisted
-        ? '알림을 읽음 처리했어요.'
-        : '읽음 처리했지만 브라우저 저장이 차단되어 재접속 시 유지되지 않을 수 있어요.');
+        ? '알림을 읽음으로 표시했어요.'
+        : '읽음으로 표시했지만 브라우저 저장이 차단됐어요. 다시 접속하면 표시가 달라질 수 있어요.');
     }
   }
 
@@ -170,7 +170,7 @@ export function createNoticeActions(service: NoticeService, {
     try {
       await service.setNoticeFeedback?.(noticeId, feedback);
     } catch {
-      if (startedIn === lifecycle) setMessage('피드백을 저장하지 못했어요. 다시 시도해 주세요.');
+      if (startedIn === lifecycle) setMessage('의견을 저장하지 못했어요. 다시 시도해 주세요.');
       return false;
     }
     if (startedIn !== lifecycle) return false;
