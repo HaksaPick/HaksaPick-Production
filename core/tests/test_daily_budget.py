@@ -87,3 +87,18 @@ def test_health_checks_configuration_without_provider_call(monkeypatch, tmp_path
         assert client.get("/health").json()["detail"] == "provider_not_configured"
         monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-a-real-secret")
         assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_daily_limit_reasons_are_distinct(tmp_path):
+    from app.llm.budget import LocalBudget, PersistentDailyLedger, BudgetExceeded
+    import pytest
+    for constructor in (lambda calls,limit: LocalBudget(calls,limit),
+                        lambda calls,limit: PersistentDailyLedger(calls,limit,str(tmp_path / f"{calls}.sqlite"),"2026-11-27")):
+        one=constructor(1,1_000_000)
+        one.reserve()
+        with pytest.raises(BudgetExceeded,match="daily_call_limit"):
+            one.reserve()
+        cost=constructor(10,405_120)
+        cost.reserve()
+        with pytest.raises(BudgetExceeded,match="daily_cost_limit"):
+            cost.reserve()

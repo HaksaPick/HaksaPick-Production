@@ -129,3 +129,25 @@ def test_broader_scope_does_not_allow_unrelated_provider_output(runner):
     answer=ModelInterpretation(topic="out_of_scope",decision="no_change",assistant_message="운동 자세를 설명할게요.")
     result=runner(Interpreter(answer)).run(DialogueRequest(message="필라테스 자세를 가르쳐 줘",preference_version=0,notice_search_enabled=True))
     assert result.assistant_message==SAFE_MESSAGE and result.search_plan is None
+
+
+@pytest.mark.parametrize("message,mode,site,eligibility",[
+    ("내 관심조건 공지들보여줘","current",None,False),
+    ("이전에 추천해준 공지 보여줘","history",None,False),
+    ("컴퓨터융합학부에서 올린 인턴 관련 공지를 찾아줘","search","컴퓨터융합학부",False),
+    ("그중 학부생이 지원할 수 있는 것만 보여줘","refine",None,True),
+    ("내 학적 정보로 지원 가능한 장학금 공지를 찾아줘","search",None,True),
+])
+def test_grounded_user_scenario_routes(message,mode,site,eligibility):
+    from app.dialogue.notice_intent import route_grounded_search
+    result=route_grounded_search(DialogueRequest(message=message,preference_version=0,notice_search_enabled=True,recent_notice_ids=["1"]))
+    assert result.search_plan.mode==mode
+    assert result.search_plan.site_name==site
+    assert result.search_plan.eligibility_check==eligibility
+
+
+def test_profile_edit_does_not_invoke_provider_or_change_conditions():
+    from app.dialogue.notice_intent import route_grounded_search
+    result=route_grounded_search(DialogueRequest(message="내 학년을 2학년으로 변경해줘.",preference_version=0,notice_search_enabled=True))
+    assert result.decision=="no_change" and "내 정보" in result.assistant_message
+    assert not result.proposed_changes

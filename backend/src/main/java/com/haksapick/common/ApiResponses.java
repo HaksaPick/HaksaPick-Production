@@ -65,6 +65,12 @@ public class ApiResponses implements ResponseBodyAdvice<Object> {
             case 405 -> "The method is not allowed."; case 409 -> "The current state has changed or the operation is unavailable.";
             case 413 -> "The request is too large."; case 429 -> "Too many requests."; case 502,503 -> "The service is temporarily unavailable."; default -> "An internal error occurred.";
         };
-        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(adapter.error(code, message));
+        var responseBuilder=ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON);
+        if(status.value()==429 && failure instanceof ResponseStatusException rejected) {
+            String reason=rejected.getReason();
+            if(reason!=null && java.util.Set.of("daily_call_limit","daily_cost_limit","local_session_budget").contains(reason))
+                responseBuilder.header("X-HaksaPick-Limit-Reason",reason);
+        }
+        return responseBuilder.body(adapter.error(code, message));
     }
 }

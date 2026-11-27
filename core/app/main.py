@@ -87,12 +87,13 @@ def create_app(interpreter: DialogueInterpreter | None = None, *,
             record(request.trace_id, "core_response", "ok", http_status=200,
                    duration_ms=round((time.monotonic() - started) * 1000))
             return response
-        except BudgetExceeded:
+        except BudgetExceeded as exc:
+            reason = str(exc) if str(exc) in {"daily_call_limit", "daily_cost_limit"} else "local_session_budget"
             budget = getattr(adapter, "budget", None)
-            record(request.trace_id, "provider", "blocked", reason="local_session_budget",
+            record(request.trace_id, "provider", "blocked", reason=reason,
                    **(budget.snapshot() if budget else {}))
-            record(request.trace_id, "core_response", "error", http_status=429, reason="local_session_budget")
-            raise HTTPException(status_code=429, detail="local_session_budget") from None
+            record(request.trace_id, "core_response", "error", http_status=429, reason=reason)
+            raise HTTPException(status_code=429, detail=reason) from None
         except (ValueError, ValidationError):
             record(request.trace_id, "core_response", "error", http_status=502, reason="invalid_llm_output",
                    duration_ms=round((time.monotonic() - started) * 1000))

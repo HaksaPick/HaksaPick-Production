@@ -50,8 +50,10 @@ class LocalBudget:
     def reserve(self, *, max_output_tokens=MAX_OUTPUT_TOKENS):
         reservation = reservation_for(max_output_tokens)
         with self.lock:
-            if self.calls >= self.max_calls or self.reserved + reservation > self.limit:
-                raise BudgetExceeded("local_session_budget")
+            if self.calls >= self.max_calls:
+                raise BudgetExceeded("daily_call_limit")
+            if self.reserved + reservation > self.limit:
+                raise BudgetExceeded("daily_cost_limit")
             self.calls += 1
             self.reserved += reservation
 
@@ -99,7 +101,10 @@ class PersistentDailyLedger(LocalBudget):
                 WHERE day=? AND attempts<? AND reserved+?<=?""",
                 (reservation, self.day, self.max_calls, reservation, self.limit))
             if result.rowcount != 1:
-                raise BudgetExceeded("local_session_budget")
+                row=db.execute("SELECT attempts,reserved FROM daily_ai_budget WHERE day=?", (self.day,)).fetchone()
+                if row is None:
+                    raise RuntimeError("budget_ledger_missing")
+                raise BudgetExceeded("daily_call_limit" if row[0]>=self.max_calls else "daily_cost_limit")
 
     def settle(self, input_tokens, output_tokens, *, max_output_tokens=MAX_OUTPUT_TOKENS):
         reservation = reservation_for(max_output_tokens)

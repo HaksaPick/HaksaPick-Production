@@ -11,6 +11,7 @@ import { PageLink, type PageProps } from './components/common.tsx';
 import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { NoticesPage } from './pages/NoticesPage.tsx';
 import { PreferencesPage } from './pages/PreferencesPage.tsx';
+import { clearChatSession } from './features/chat/chatSession.ts';
 import { createHttpChatGateway, type ConfirmedSnapshot } from './features/chat/chatApi.ts';
 import { ProfileOnboarding, ProfileDrawer } from './features/chat/ProfileOnboarding.tsx';
 import { hasAcademicProfile, newerSnapshot, readProfileDismissal, rememberProfileDismissal } from './features/chat/profileOnboardingState.ts';
@@ -38,6 +39,7 @@ export default function App() {
     responseAdapter: window.haksapickHost?.responseAdapter,
     onIdentityChange(id) {
       const changed = identityRef.current !== undefined && identityRef.current !== id;
+      if(changed && identityRef.current)clearChatSession(identityRef.current);
       identityRef.current = id;
       setGuestUserId(id);
       if (changed) {
@@ -95,6 +97,7 @@ export default function App() {
     return actions.cancel;
   }, []);
   useEffect(() => window.haksapickHost?.subscribeAuthChange(() => {
+    if(identityRef.current)clearChatSession(identityRef.current);
     session.invalidate();
     actions.cancel();
     clearUserState();
