@@ -98,19 +98,19 @@ test('읽음 응답 실패 후에도 서버에서 확인한 상태를 표시한�
   await actions.read('alert-1');
   assert.equal(view.state.status, 'ready');
   assert.deepEqual(view.state.alerts, [{ id: 'alert-1', readAt: '2026-11-17T05:00:00Z' }]);
-  assert.match(view.state.message, /성공 여부를 확인하지 못했어요/);
+  assert.equal(view.state.message, '읽음으로 표시됐는지 확인하지 못했어요. 목록을 다시 확인해 주세요.');
 });
 
 test('알림 갱신으로 새 알림을 가져오고 기존 읽음 안내는 유지한다', async () => {
   const view = screen();
-  view.state.message = '알림을 읽음 처리했어요.';
+  view.state.message = '알림을 읽음으로 표시했어요.';
   const actions = createNoticeActions({
     getNotifications: async () => [{ id: 'new-alert', readAt: null }],
   }, view.setters);
   assert.equal(await actions.refresh(), true);
   assert.deepEqual(view.state.alerts, [{ id: 'new-alert', readAt: null }]);
   assert.equal(view.state.status, 'ready');
-  assert.equal(view.state.message, '알림을 읽음 처리했어요.');
+  assert.equal(view.state.message, '알림을 읽음으로 표시했어요.');
 });
 
 test('자동 갱신 실패 시 기존 목록을 유지하고 다음 성공 시 경고를 해제한다', async () => {
@@ -127,7 +127,7 @@ test('자동 갱신 실패 시 기존 목록을 유지하고 다음 성공 시 �
   assert.equal(await actions.refresh(), false);
   assert.equal(view.state.status, 'ready');
   assert.deepEqual(view.state.alerts, [{ id: 'existing', readAt: null }]);
-  assert.match(view.state.syncError, /갱신/);
+  assert.equal(view.state.syncError, '새 알림을 불러오지 못했어요. 이전 목록을 보여드리고 있어요.');
   failed = false;
   assert.equal(await actions.refresh(), true);
   assert.equal(view.state.syncError, '');
@@ -262,7 +262,7 @@ test('맞춤 공지 다시 읽기가 실패하면 이전 목록을 유지하고 
   }, view.setters);
   assert.equal(await actions.refreshNotices(), false);
   assert.deepEqual(view.state.notices, [{ id: 'old-notice' }]);
-  assert.match(view.state.syncError, /맞춤 공지 갱신/);
+  assert.equal(view.state.syncError, '새 공지를 불러오지 못했어요. 이전 목록을 보여드리고 있어요.');
 });
 
 test('사용자 전환으로 취소된 맞춤 공지 응답은 반영하지 않는다', async () => {
@@ -313,6 +313,6 @@ test('피드백 저장 실패는 안내하고 목록은 그대로 둔다', async
     setNoticeFeedback: async () => { throw Error('network'); },
   }, view.setters);
   assert.equal(await actions.setFeedback('n1', 'helpful'), false);
-  assert.match(view.state.message, /피드백을 저장하지 못했어요/);
+  assert.equal(view.state.message, '의견을 저장하지 못했어요. 다시 시도해 주세요.');
   assert.deepEqual(view.state.notices, [{ id: 'n1', myFeedback: null }]);
 });
