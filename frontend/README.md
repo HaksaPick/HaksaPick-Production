@@ -1,6 +1,6 @@
 # HaksaPick Frontend
 
-Node.js 22.x LTS / npm. React18·TypeScript5.7·Vite6·Tailwind4. 기존 단순 화면을 유지하며 새 디자인 시안을 적용하지 않았다.
+Node.js 22.x LTS / npm. React18·TypeScript5.7·Vite6·Tailwind4. AI 채팅, 선택형 학적 정보 입력, 관심 조건 변경안, 맞춤 공지 및 알림·피드백 화면을 제공한다.
 
 이 폴더에서 실행한다.
 
@@ -19,4 +19,6 @@ npm run build
 
 개발·배포 기본 화면 주소는 `/tools/haksapick/`다. Vite의 자산 base도 이 경로를 따른다. 개발 프록시 대상을 바꿀 때만 `CAMPUS_BACKEND_URL`을 사용한다.
 
-토큰·비밀값을 VITE 변수나 localStorage에 넣지 않는다. 실제 LLM·수집·추천 연결은 포함하지 않는다.
+토큰·비밀값을 VITE 변수나 localStorage에 넣지 않는다. LLM·DB에는 직접 접근하지 않으며 Backend API를 통해 실제 검색·개인화 기능을 사용한다. 채팅 세션은 사용자별 탭에 최대 80개 메시지를 저장하되 인증 토큰을 저장하지 않는다.
+
+실제 통합 UI는 루트의 `python run_host.py --paid-chat`으로 실행한다. 이때 생성되는 `dist-local`은 loopback 전용이며 공개 배포하지 않는다. 운영용 `npm run build`의 `dist`는 플랫폼 호스트 어댑터가 필요하다. 자세한 환경·검증은 [루트 README](../README.md)를 참고한다.
