@@ -36,7 +36,7 @@ public class NoticeController {
         Map<String, String> mine = feedback.findFor(userId, page.items().stream().map(NoticeResponse::id).toList());
         List<NoticeResponse> items = page.items().stream().map(n -> n.withMyFeedback(mine.get(n.id()))).toList();
         String nextCursor = page.hasMore() ? Integer.toString(page.page() + 1) : null;
-        return new NoticeListResponse(items, items.size(), nextCursor);
+        return new NoticeListResponse(items, page.totalCount(), nextCursor);
     }
 
     /** 추천 다시 계산을 대기열에 올린다. 202는 등록 성공이며 계산 완료가 아니다. */
@@ -52,7 +52,7 @@ public class NoticeController {
         return Integer.parseInt(cursor);
     }
 
-    public record NoticeListResponse(List<NoticeResponse> items, int totalCount, String nextCursor) {
+    public record NoticeListResponse(List<NoticeResponse> items, long totalCount, String nextCursor) {
     }
 
     public record RefreshResponse(boolean queued) {

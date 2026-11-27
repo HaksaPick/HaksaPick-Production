@@ -34,7 +34,7 @@ public class NoticeFeedbackController {
     public FeedbackResponse put(@PathVariable String noticeId, @Valid @RequestBody FeedbackRequest request) {
         String userId = currentUser.getId();
         // 공지 버전은 요청 값이 아니라 사용자 자신의 추천 공지에서 가져온다.
-        NoticeResponse notice = notices.findOwnNotices(userId).get(noticeId);
+        NoticeResponse notice = notices.currentById(userId,noticeId).orElse(null);
         if (notice == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         NoticeFeedback saved = feedback.save(userId, noticeId, notice.noticeVersion(), request.feedback());
         return new FeedbackResponse(noticeId, saved.getFeedback());

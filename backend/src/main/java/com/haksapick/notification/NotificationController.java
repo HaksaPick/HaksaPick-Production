@@ -50,7 +50,6 @@ public class NotificationController {
     @GetMapping
     public NotificationListResponse getNotifications() {
         String userId = currentUser.getId();
-        Map<String, NoticeResponse> notices = noticeService.findOwnNotices(userId);
         List<NotificationResponse> items = notificationService.getNotifications(userId)
                 .stream()
                 .map(notification -> new NotificationResponse(
@@ -60,7 +59,7 @@ public class NotificationController {
                         notification.getCreatedAt(),
                         notification.getReadAt(),
                         notification.getReason(),
-                        notices.get(notification.getNoticeId())))
+                        noticeService.noticeById(userId,notification.getNoticeId()).orElse(null)))
                 .toList();
         return new NotificationListResponse(items, items.size(), null);
     }

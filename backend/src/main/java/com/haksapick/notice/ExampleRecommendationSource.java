@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
  * B 추천 코드를 연결하면 이 클래스를 B 구현으로 바꾼다.
  */
 @Component
+@org.springframework.context.annotation.Profile("dev & !supabase")
 public class ExampleRecommendationSource implements RecommendationSource {
 
     private static final List<NoticeResponse> EXAMPLES = List.of(

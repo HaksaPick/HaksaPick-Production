@@ -32,6 +32,13 @@ public class NoticeService {
         return notices;
     }
 
+    public java.util.Optional<NoticeResponse> currentById(String userId,String noticeId) {
+        return recommendations.currentById(userId,noticeId);
+    }
+    public java.util.Optional<NoticeResponse> noticeById(String userId,String noticeId) {
+        return recommendations.noticeById(userId,noticeId);
+    }
+
     /** 추천 다시 계산 요청 (서비스 진입·수동 새로고침에서만). */
     public void requestRefresh(String userId) {
         recommendations.requestRefresh(userId);

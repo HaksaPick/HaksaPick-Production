@@ -16,8 +16,18 @@ public interface RecommendationSource {
     /** 추천 계산을 대기열에 올린다. 완료를 기다리지 않는다. */
     void requestRefresh(String userId);
 
-    /** B의 CurrentPage(items, page, size, hasMore)와 같은 모양. 전체 개수는 주지 않는다. */
-    record RecommendationPage(List<NoticeResponse> items, int page, int size, boolean hasMore) {
+    /** Exact owner-scoped lookup; concrete sources override this for full coverage. */
+    default java.util.Optional<NoticeResponse> currentById(String userId,String noticeId) {
+        return current(userId,0,100).items().stream().filter(n->n.id().equals(noticeId)).findFirst();
+    }
+    default java.util.Optional<NoticeResponse> noticeById(String userId,String noticeId) {
+        return currentById(userId,noticeId);
+    }
+
+    record RecommendationPage(List<NoticeResponse> items, int page, int size, boolean hasMore,long totalCount) {
+        public RecommendationPage(List<NoticeResponse> items,int page,int size,boolean hasMore) {
+            this(items,page,size,hasMore,items.size());
+        }
         public RecommendationPage {
             items = List.copyOf(items);
         }

@@ -35,17 +35,21 @@ public class ApiResponses implements ResponseBodyAdvice<Object> {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> error(Exception failure) {
         HttpStatusCode status = failure instanceof ErrorResponse error ? error.getStatusCode()
+            : failure instanceof org.springframework.orm.ObjectOptimisticLockingFailureException
+                || failure instanceof org.springframework.dao.DataIntegrityViolationException ? HttpStatus.CONFLICT
             : failure instanceof ConstraintViolationException
                 || failure instanceof org.springframework.beans.TypeMismatchException
                 || failure instanceof HttpMessageNotReadableException ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
         String code = switch (status.value()) {
             case 400 -> "INVALID_REQUEST"; case 401 -> "UNAUTHORIZED"; case 403 -> "FORBIDDEN";
-            case 404 -> "NOT_FOUND"; case 405 -> "METHOD_NOT_ALLOWED"; default -> "INTERNAL_ERROR";
+            case 404 -> "NOT_FOUND"; case 405 -> "METHOD_NOT_ALLOWED"; case 409 -> "CONFLICT";
+            case 413 -> "PAYLOAD_TOO_LARGE"; case 429 -> "RATE_LIMITED"; case 502,503 -> "SERVICE_UNAVAILABLE"; default -> "INTERNAL_ERROR";
         };
         String message = switch (status.value()) {
             case 400 -> "The request is invalid."; case 401 -> "A valid Bearer token is required.";
             case 403 -> "Access is denied."; case 404 -> "The requested resource was not found.";
-            case 405 -> "The method is not allowed."; default -> "An internal error occurred.";
+            case 405 -> "The method is not allowed."; case 409 -> "The current state has changed or the operation is unavailable.";
+            case 413 -> "The request is too large."; case 429 -> "Too many requests."; case 502,503 -> "The service is temporarily unavailable."; default -> "An internal error occurred.";
         };
         return ResponseEntity.status(status).body(adapter.error(code, message));
     }

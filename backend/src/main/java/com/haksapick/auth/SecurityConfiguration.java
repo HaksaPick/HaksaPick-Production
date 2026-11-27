@@ -37,6 +37,7 @@ public class SecurityConfiguration {
             auth.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC, jakarta.servlet.DispatcherType.ERROR).permitAll();
             if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev")))
                 auth.requestMatchers(mvc.pattern(HttpMethod.POST, "/api/tools/haksapick/dev/guest-sessions")).permitAll();
+            auth.requestMatchers(mvc.pattern(HttpMethod.POST, "/api/tools/haksapick/internal/recommendations/notices-changed")).hasAuthority("SCOPE_recommendation:enqueue");
             auth.requestMatchers(mvc.pattern("/api/tools/haksapick/internal/**")).hasAuthority("SCOPE_notice:notify");
             auth.anyRequest().authenticated();
         });
