@@ -1,3 +1,4 @@
+import { localIntegration } from './runtimeMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { createNoticeService } from './noticeService.ts';
 import { createNoticeActions } from './noticeActions.ts';
@@ -32,7 +33,7 @@ export default function App() {
   const pendingRef = useRef(new Set<string>());
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [session] = useState(() => createGuestSession({
-    development: import.meta.env.DEV,
+    development: localIntegration,
     tokenProvider: window.haksapickHost?.tokenProvider,
     responseAdapter: window.haksapickHost?.responseAdapter,
     onIdentityChange(id) {
@@ -56,12 +57,12 @@ export default function App() {
   const [chatBusy,setChatBusy]=useState(false);
   const [gateway]=useState(()=>createHttpChatGateway({
     requestApi:session.request,
-    unwrap:body=>resolveResponseAdapter(import.meta.env.DEV,window.haksapickHost?.responseAdapter).unwrap(body),
+    unwrap:body=>resolveResponseAdapter(localIntegration,window.haksapickHost?.responseAdapter).unwrap(body),
   }));
   const profile=profileState?.owner===guestUserId?profileState?.snapshot:null;
   const [service] = useState(() => createNoticeService({
     requestApi: session.request,
-    responseAdapter: resolveResponseAdapter(import.meta.env.DEV, window.haksapickHost?.responseAdapter),
+    responseAdapter: resolveResponseAdapter(localIntegration, window.haksapickHost?.responseAdapter),
     scenario: import.meta.env.DEV ? new URLSearchParams(location.search).get('scenario') ?? 'normal' : 'normal',
   }));
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
