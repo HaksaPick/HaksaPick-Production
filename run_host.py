@@ -297,7 +297,7 @@ def run(args):
         front = services.start("frontend", [tool("npm"), "run", "preview", "--", "--host",
             "127.0.0.1", "--port", str(frontend_port), "--strictPort", "--outDir", "dist-local"],
             "frontend", {**env, "CAMPUS_BACKEND_URL": f"http://127.0.0.1:{backend_port}"})
-        address = f"http://127.0.0.1:{frontend_port}/tools/haksapick/"
+        address = f"http://localhost:{frontend_port}/tools/haksapick/"
         wait_http(address, 200, front)
         wait_http(f"http://127.0.0.1:{frontend_port}/api/tools/haksapick/me", 401, front)
         mode_label = ("Scoped worker ON (one guest, max 5 paid notice attempts per launch; recovery OFF)."
