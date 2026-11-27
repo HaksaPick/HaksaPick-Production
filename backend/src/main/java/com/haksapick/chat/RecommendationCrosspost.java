@@ -4,7 +4,8 @@ package com.haksapick.chat;
  * Conservative cross-board identity for recommendation scheduling and display.
  * The original IDs, hashes, URLs, body and evidence are never rewritten.
  * Same date + title (only known category prefixes / generic 안내 suffix) + exact
- * body, or an explicitly recognized complete re-post layout. Every substantive
+ * body, or an explicitly recognized complete re-post layout with exact event dates
+ * (which may be published on different days). Every substantive
  * section is retained in the key; changed qualifications, dates, links or
  * unrecognized extra lines do not collapse. No fuzzy semantic merging.
  */
@@ -15,7 +16,6 @@ final class RecommendationCrosspost {
         if (!alias.matches("[a-z][a-z0-9_]*")) throw new IllegalArgumentException("invalid_sql_alias");
         return """
             encode(sha256(convert_to(jsonb_build_array(
-                @.posted_at,
                 regexp_replace(regexp_replace(btrim(@.title),'^[[](기타|공지|안내)[]][[:blank:]]*',''),' 안내$',''),
                 coalesce(to_jsonb(regexp_match(replace(@.body,chr(13),''),
                     '^(?:1[.] 관련: [가-힣A-Za-z0-9ㆍ· ]+-[0-9]+[(][0-9.]+[)]' || chr(10) || '2[.] )?'
@@ -38,7 +38,7 @@ final class RecommendationCrosspost {
                     || '사[.] (합격자 발표: [^[:cntrl:]]+)'
                     || '(?:' || chr(10) || '붙임 1[.] [0-9]{4} 겨울 계절학기 특별 파견 학생 모집 공고 1부[.]' || chr(10)
                     || '2[.] 파견대학 목록 1부[.]' || chr(10) || '3[.] 파견프로그램 정보 1부[.])?$'
-                )),to_jsonb(replace(@.body,chr(13),'')))
+                )),jsonb_build_array(@.posted_at,replace(@.body,chr(13),'')))
             )::text,'UTF8')),'hex')
             """.replace("@.", alias+".").strip();
     }

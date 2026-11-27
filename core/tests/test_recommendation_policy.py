@@ -263,10 +263,10 @@ VOLUNTEER_BODY = (
     "가. 모집대상: " + REGION_TARGET + "\n"
     "나. 활동기간: 2027. 1.~ 2월말까지(학교 겨울방학 중)\n"
     "다. 활동분야: 캠프, 학습지도, 도서관, 행정, 교무, 보건, 급식지원 업무 등\n"
-    "라. 신청방법: 2026. 12. 8.(화)까지 이메일(volunteer@example.korea.kr) 직접 신청(붙임1 참고)\n"
+    "라. 신청방법: 2026. 12. 8.(화)까지 이메일(volunteer@korea.kr) 직접 신청(붙임1 참고)\n"
     "붙임 1. 2026학년도 겨울방학 대학생 재능기부(봉사활동) 안내문 1부.\n"
     "2. 2026학년도 겨울방학 대학생 재능기부(봉사활동) 신청 대상학교 현황 1부."
-).replace("volunteer@example.korea.kr", "volunteer@korea.kr")
+)
 
 
 @pytest.mark.parametrize("status,extra,expected", [

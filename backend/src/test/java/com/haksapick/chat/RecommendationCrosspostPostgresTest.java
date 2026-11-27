@@ -41,8 +41,9 @@ class RecommendationCrosspostPostgresTest {
         assertNotEquals(k,key(TITLE,b.replace("재학생, 휴학생","재학생"),day));
         assertNotEquals(k,key(TITLE,b.replace("12. 8.","12. 9."),day));
         assertNotEquals(k,key(TITLE,b+"\n추가 자격: 3학년 이상",day));
-        assertNotEquals(k,key(TITLE,b,"2026-11-28"));
+        assertEquals(k,key(TITLE,b,"2026-11-28")); // same explicit application/activity dates
         assertEquals(key("일반 공지","본문","2026-11-27"),key("[공지] 일반 공지","본문","2026-11-27"));
         assertNotEquals(key("일반 공지","본문","2026-11-27"),key("일반 공지","다른 본문","2026-11-27"));
+        assertNotEquals(key("일반 공지","본문","2026-11-27"),key("일반 공지","본문","2026-11-28"));
     }
 }
