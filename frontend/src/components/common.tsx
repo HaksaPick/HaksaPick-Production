@@ -1,5 +1,6 @@
 import React from 'react';
 import { routeHash, type Page, type Route } from '../display.ts';
+import type { Condition } from '../features/chat/chatApi.ts';
 
 /** 각 페이지가 App에서 받는 공통 값. 데이터 조회·읽음 로직은 App이 소유한다. */
 export interface PageProps {
@@ -14,6 +15,7 @@ export interface PageProps {
   pending: ReadonlySet<string>;
   load: () => void;
   banners: React.ReactNode;
+  conditions?: Condition[];
 }
 
 export function PageLink({ page, navLink, className, children }: {
@@ -61,12 +63,13 @@ export function EmptyState({ title, description, action }: {
 }
 
 /** 관심 조건 요약(C-05). 개인화 기능 연결 전에는 준비 중 안내만 표시한다. */
-export function PreferenceSummary({ navLink, info }: { navLink: PageProps['navLink']; info: string }) {
+export function PreferenceSummary({ navLink, info,conditions }: { navLink: PageProps['navLink']; info: string;conditions?:Condition[] }) {
   return (
     <aside className="hw-side" aria-label="관심 조건 요약">
       <section className="hw-summary">
         <h2>내 관심 조건</h2>
-        <p className="hw-muted">관심 조건 기능을 준비하고 있어요. 연결되면 현재 적용 중인 조건이 여기에 표시돼요.</p>
+        {conditions?.length ? <ul>{conditions.map(c=><li key={c.condition_id}>{c.polarity==='exclude'?'제외: ':''}{c.text}</li>)}</ul>:
+          <p className="hw-muted">{conditions?'아직 확정한 관심 조건이 없어요.':'관심 조건을 확인하는 중이에요.'}</p>}
         <PageLink className="hw-link" page="preferences" navLink={navLink}>관심 조건 살펴보기 →</PageLink>
       </section>
       <p className="hw-info">{info}</p>

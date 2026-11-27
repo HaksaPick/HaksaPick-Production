@@ -1,7 +1,7 @@
 import type { Notice, NoticeFeedback, NoticePage, Notification, NoticeService, ReadResult } from './types';
 export function createNoticeActions(service: NoticeService, {
-  setNotices, setAlerts, setStatus, setMessage, setSyncError = () => {}, setNoticesHasMore = () => {},
-}: { setNotices: (value: Notice[]) => void; setAlerts: (value: Notification[]) => void; setStatus: (value: string) => void; setMessage: (value: string) => void; setSyncError?: (value: string) => void; setNoticesHasMore?: (value: boolean) => void }) {
+  setNotices, setAlerts, setStatus, setMessage, setSyncError = () => {}, setNoticesHasMore = () => {}, setNoticesTotal=()=>{},
+}: { setNotices: (value: Notice[]) => void; setAlerts: (value: Notification[]) => void; setStatus: (value: string) => void; setMessage: (value: string) => void; setSyncError?: (value: string) => void; setNoticesHasMore?: (value: boolean) => void;setNoticesTotal?:(value:number|undefined)=>void }) {
   let alertsRequest = 0;
   let noticesRequest = 0;
   let readRequest = 0;
@@ -10,6 +10,7 @@ export function createNoticeActions(service: NoticeService, {
   let lifecycle = 0;
   let loading = false;
   let loadRequest = 0;
+  let loaded:NoticePage={items:[],hasMore:false};
 
   async function fetchNotices(): Promise<NoticePage> {
     if (service.getNoticePage) return await service.getNoticePage();
@@ -17,8 +18,8 @@ export function createNoticeActions(service: NoticeService, {
   }
 
   function applyNotices(page: NoticePage) {
-    setNotices(page.items);
-    setNoticesHasMore(page.hasMore);
+    loaded=page;setNotices(page.items);
+    setNoticesHasMore(page.hasMore);setNoticesTotal(page.totalCount);
   }
 
   async function load() {
@@ -42,6 +43,22 @@ export function createNoticeActions(service: NoticeService, {
         loading = false;
         if (refreshPending) refresh();
       }
+    }
+  }
+
+  async function loadMore() {
+    if(loading || !loaded.nextCursor || !service.getNoticePage)return false;
+    const request=++noticesRequest,startedIn=lifecycle,previous=loaded;
+    try {
+      const next=await service.getNoticePage(previous.nextCursor!);
+      if(request!==noticesRequest || startedIn!==lifecycle)return false;
+      const byId=new Map(previous.items.map(n=>[n.id,n]));
+      next.items.forEach(n=>byId.set(n.id,n));
+      applyNotices({...next,items:[...byId.values()]});
+      return true;
+    }catch{
+      if(request===noticesRequest&&startedIn===lifecycle)setSyncError('추가 공지를 불러오지 못했어요.');
+      return false;
     }
   }
 
@@ -165,6 +182,7 @@ export function createNoticeActions(service: NoticeService, {
     read,
     refresh,
     refreshNotices,
+    loadMore,
     setFeedback,
     requestRecommendations,
     cancel() {
@@ -173,6 +191,7 @@ export function createNoticeActions(service: NoticeService, {
       noticesRequest += 1;
       readRequest += 1;
       loadRequest += 1;
+      loaded={items:[],hasMore:false};
       loading = false;
       refreshPending = false;
     },

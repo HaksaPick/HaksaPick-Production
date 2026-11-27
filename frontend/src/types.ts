@@ -21,13 +21,13 @@ export interface Notification {
   notice?: Notice | null; reason?: string | null;
 }
 /** 맞춤 공지 한 페이지. 추천 쪽이 전체 개수를 주지 않아 더 있는지만 안다. */
-export interface NoticePage { items: Notice[]; hasMore: boolean }
+export interface NoticePage { items: Notice[]; hasMore: boolean; nextCursor?:string|null;totalCount?:number }
 export interface ReadResult { id?: string; readAt?: string; updatedCount?: number; persisted: boolean }
 export interface NoticeService {
   getNotices(): Promise<Notice[]>; getNotifications(): Promise<Notification[]>;
   markRead(id: string): Promise<ReadResult>; markReadByNotice(id: string): Promise<ReadResult>;
   /** 첫 페이지와 더 있는지 여부. 없으면 getNotices를 쓰고 더 없음으로 본다. */
-  getNoticePage?(): Promise<NoticePage>;
+  getNoticePage?(cursor?:string): Promise<NoticePage>;
   /** 추천 다시 계산 요청(서비스 진입 시). 202는 등록이며 완료가 아니다. */
   requestRecommendationRefresh?(): Promise<void>;
   /** 피드백 저장(값) 또는 취소(null). 서버가 확정한 값을 돌려준다. */

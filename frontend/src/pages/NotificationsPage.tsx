@@ -76,7 +76,7 @@ export function NotificationsPage(props: PageProps & { alerts: Notification[]; r
           </div>
           {LoadState(props) ?? list}
         </section>
-        <PreferenceSummary navLink={navLink} info="읽은 알림도 기록에 남아요. 원문을 열면 해당 알림을 읽음으로 처리해요." />
+        <PreferenceSummary navLink={navLink} conditions={props.conditions} info="읽은 알림도 기록에 남아요. 원문을 열면 해당 알림을 읽음으로 처리해요." />
       </div>
     </>
   );

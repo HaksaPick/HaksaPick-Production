@@ -28,14 +28,14 @@ export function createNoticeService({
     return await readResponse(response, responseAdapter, message) as T;
   }
 
-  async function getNoticePage(): Promise<NoticePage> {
+  async function getNoticePage(cursor?:string): Promise<NoticePage> {
     check();
     if (empty) return { items: [], hasMore: false };
     if (scenario === 'buckets') return { items: EXAMPLE_BUCKET_NOTICES.map(n => ({ ...n })), hasMore: false };
-    const body = await request<{ items?: Notice[]; nextCursor?: string | null }>(noticeApiUrl, 'GET',
+    const body = await request<{ items?: Notice[]; nextCursor?: string | null;totalCount?:number }>(noticeApiUrl+(cursor?'?cursor='+encodeURIComponent(cursor):''), 'GET',
       '공지 조회에 실패했어요. 잠시 후 다시 시도해 주세요.');
     if (!Array.isArray(body?.items)) throw Error('공지 응답 형식이 올바르지 않아요.');
-    return { items: body.items, hasMore: typeof body.nextCursor === 'string' && body.nextCursor !== '' };
+    return { items: body.items, hasMore: typeof body.nextCursor === 'string' && body.nextCursor !== '',nextCursor:body.nextCursor??null,totalCount:Number.isSafeInteger(body.totalCount)&&body.totalCount!>=0?body.totalCount:undefined };
   }
 
   return {

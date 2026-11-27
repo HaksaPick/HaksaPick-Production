@@ -18,7 +18,7 @@ const FEEDBACK_BUTTONS: { value: NoticeFeedback; label: string }[] = [
 ];
 
 export function NoticesPage(props: PageProps & {
-  notices: Notice[]; hasMore?: boolean; readByNotice: (noticeId: string) => Promise<void>;
+  notices: Notice[]; hasMore?: boolean; totalCount?:number;loadMore?:()=>Promise<unknown>;refresh?:()=>Promise<unknown>;requestRefresh?:()=>Promise<unknown>; readByNotice: (noticeId: string) => Promise<void>;
   setFeedback?: (noticeId: string, feedback: NoticeFeedback | null) => Promise<unknown>;
 }) {
   const { ready, navLink, readOnce, notices, readByNotice, hasMore = false, setFeedback, pending } = props;
@@ -31,7 +31,7 @@ export function NoticesPage(props: PageProps & {
     const url = safeSourceUrl(n.sourceUrl);
     const published = formatPublished(n.publishedAt);
     const title = n.title?.trim() || '제목 정보 없음';
-    const deadline = closed ? formatDeadline(n.deadline) : '';
+    const deadline = formatDeadline(n.deadline);
     const items = n.checkItems?.filter(item => item?.trim()) ?? [];
     return (
       <li key={n.id} className="hw-row">
@@ -129,13 +129,16 @@ export function NoticesPage(props: PageProps & {
                 </label>
               )}
               {/* 추천 쪽이 전체 개수를 주지 않아, 더 있으면 받은 개수 뒤에 +를 붙인다. */}
-              <span className="hw-total">공지 {ready ? `${shownCount}건${hasMore ? '+' : ''}` : '—건'}</span>
+              <span className="hw-total">표시 {ready ? shownCount : '—'}건{ready && props.totalCount!==undefined?' / 전체 '+props.totalCount+'건':''}</span>
+              {ready && props.refresh && <button className="hw-button" disabled={pending.has('notice-refresh')} onClick={()=>readOnce('notice-refresh',props.refresh!)}>목록 갱신</button>}
+              {ready && props.requestRefresh && <button className="hw-button" disabled={pending.has('recommendation-refresh')} onClick={()=>readOnce('recommendation-refresh',props.requestRefresh!)}>추천 다시 계산</button>}
             </span>
           </div>
           {LoadState(props) ?? (notices.length === 0 ? emptyAll
             : view.hasBuckets ? bucketList() : <ul className="hw-rows">{plainRows(notices)}</ul>)}
+          {ready && hasMore && props.loadMore && <button className="hw-button" disabled={pending.has('notice-more')} onClick={()=>readOnce('notice-more',props.loadMore!)}>더 보기</button>}
         </section>
-        <PreferenceSummary navLink={navLink}
+        <PreferenceSummary navLink={navLink} conditions={props.conditions}
           info="같은 공지의 알림이 여러 번 도착할 수 있어요. 여기서 원문을 열면 연결된 알림을 함께 읽음으로 처리해요." />
       </div>
     </>

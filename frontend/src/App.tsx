@@ -10,12 +10,14 @@ import { PageLink, type PageProps } from './components/common.tsx';
 import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { NoticesPage } from './pages/NoticesPage.tsx';
 import { PreferencesPage } from './pages/PreferencesPage.tsx';
+import { createHttpChatGateway, type ConfirmedSnapshot } from './features/chat/chatApi.ts';
+import { AcademicProfileForm } from './features/chat/AcademicProfileForm.tsx';
 
 /** 상단 메뉴. 새 화면은 여기와 아래 render의 분기에 추가한다. */
 const PAGES: { page: Page; label: string }[] = [
   { page: 'notifications', label: '알림' },
   { page: 'notices', label: '맞춤 공지' },
-  { page: 'preferences', label: '관심 조건' },
+  { page: 'preferences', label: '채팅' },
 ];
 
 /**
@@ -44,21 +46,31 @@ export default function App() {
       }
     },
   }));
+  const [profileState,setProfileState]=useState<{owner:string;snapshot:ConfirmedSnapshot}|null>(null);
+  const [profileError,setProfileError]=useState(false);
+  const [profileRetry,setProfileRetry]=useState(0);
+  const profileSaveAbort=useRef<AbortController|null>(null);
+  const [gateway]=useState(()=>createHttpChatGateway({
+    requestApi:session.request,
+    unwrap:body=>resolveResponseAdapter(import.meta.env.DEV,window.haksapickHost?.responseAdapter).unwrap(body),
+  }));
+  const profile=profileState?.owner===guestUserId?profileState?.snapshot:null;
   const [service] = useState(() => createNoticeService({
     requestApi: session.request,
     responseAdapter: resolveResponseAdapter(import.meta.env.DEV, window.haksapickHost?.responseAdapter),
-    scenario: new URLSearchParams(location.search).get('scenario') ?? 'normal',
+    scenario: import.meta.env.DEV ? new URLSearchParams(location.search).get('scenario') ?? 'normal' : 'normal',
   }));
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   const [notices, setNotices] = useState<Notice[]>([]);
   const [noticesHasMore, setNoticesHasMore] = useState(false);
+  const [noticesTotal,setNoticesTotal]=useState<number|undefined>();
   const [alerts, setAlerts] = useState<Notification[]>([]);
   const [status, setStatus] = useState('loading');
   const [message, setMessage] = useState('');
   const [syncError, setSyncError] = useState('');
   const [connectionState, setConnectionState] = useState('connecting');
   const [actions] = useState(() => createNoticeActions(service, {
-    setNotices, setAlerts, setStatus, setMessage, setSyncError, setNoticesHasMore,
+    setNotices, setAlerts, setStatus, setMessage, setSyncError, setNoticesHasMore, setNoticesTotal,
   }));
   const recommendationRequestedFor = useRef<string | null>(null);
   actionsRef.current = actions;
@@ -66,7 +78,8 @@ export default function App() {
   const focusOnPageChange = useRef(false);
 
   function clearUserState() {
-    setNotices([]); setNoticesHasMore(false); setAlerts([]); setMessage(''); setSyncError('');
+    setNotices([]); setNoticesHasMore(false); setNoticesTotal(undefined); setAlerts([]); setMessage(''); setSyncError('');
+    profileSaveAbort.current?.abort();setProfileState(null);setProfileError(false);recommendationRequestedFor.current=null;
     pendingRef.current = new Set();
     setPending(new Set());
   }
@@ -87,13 +100,24 @@ export default function App() {
       return startNotificationEvents(actions.refresh, setConnectionState, { request: session.request });
     }
   }, [actions, status, guestUserId, session]);
+  useEffect(()=>{
+    if(!guestUserId)return;
+    const owner=guestUserId;
+    const controller=new AbortController();
+    setProfileError(false);
+    gateway.getPreferences(controller.signal).then(snapshot=>{
+      if(!controller.signal.aborted && identityRef.current===owner)setProfileState({owner,snapshot});
+    }).catch(()=>{if(!controller.signal.aborted && identityRef.current===owner)setProfileError(true);});
+    return ()=>{controller.abort();profileSaveAbort.current?.abort();};
+  },[guestUserId,gateway,profileRetry]);
+  const profileReady=profile?.academic_profile!=null;
   useEffect(() => {
     // 서비스 진입 시 사용자마다 한 번 추천 계산을 요청한다. 재연결·읽음·화면 이동에서는 다시 요청하지 않는다.
-    if (status === 'ready' && guestUserId && recommendationRequestedFor.current !== guestUserId) {
+    if (status === 'ready' && guestUserId && profileReady && recommendationRequestedFor.current !== guestUserId) {
       recommendationRequestedFor.current = guestUserId;
       void actions.requestRecommendations();
     }
-  }, [actions, status, guestUserId]);
+  }, [actions, status, guestUserId,profileReady]);
   useEffect(() => {
     // 맞춤 공지 화면을 열 때마다 목록을 다시 읽는다(실시간 신호가 오지 않는 변경 대비).
     if (route.page === 'notices' && status === 'ready') void actions.refreshNotices();
@@ -152,7 +176,7 @@ export default function App() {
     </>
   );
   const pageProps: PageProps = {
-    route, status, ready, headingRef, go, navLink, readOnce, pending, load: actions.load, banners,
+    route, status, ready, headingRef, go, navLink, readOnce, pending, load: actions.load, banners, conditions:profile?.conditions,
   };
   const badge = ready ? badgeText(unread) : '';
 
@@ -176,18 +200,34 @@ export default function App() {
         </nav>
       </header>
       <main id="hw-main">
-        {route.page === 'notifications' ? (
+        {ready && guestUserId && !profileReady ? (
+          <section className="hpc-root hw-profile-onboarding" aria-label="초기 학적 정보 설정">
+            {profileError ? <div role="alert">기본 정보를 불러오지 못했어요. <button className="hw-button" onClick={()=>setProfileRetry(v=>v+1)}>다시 조회</button></div>
+              : profile ? <AcademicProfileForm key={guestUserId+':'+profile.preference_version} profile={null} disabled={false}
+                save={async value=>{
+                  const owner=guestUserId;
+                  const controller=new AbortController();
+                  profileSaveAbort.current=controller;
+                  const snapshot=await gateway.saveProfile!(profile.preference_version,value,controller.signal);
+                  if(!controller.signal.aborted && identityRef.current===owner)setProfileState({owner,snapshot});
+                }}/>:<p role="status">기본 정보를 확인하는 중이에요.</p>}
+          </section>
+        ) : route.page === 'notifications' ? (
           <NotificationsPage {...pageProps} alerts={alerts} read={id => actions.read(id)} />
         ) : route.page === 'notices' ? (
-          <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore}
+          <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore} totalCount={noticesTotal}
+            loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={()=>actions.requestRecommendations()}
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
-        ) : <PreferencesPage {...pageProps} />}
+        ) : <PreferencesPage {...pageProps} key={guestUserId??'none'} gateway={gateway}
+            onSnapshot={snapshot=>{
+              if(guestUserId && identityRef.current===guestUserId)setProfileState({owner:guestUserId,snapshot});
+            }}/>}
       </main>
       <footer className="hw-footer">
         <p>학교 게시판의 공지를 관심 조건에 맞춰 모아봅니다.</p>
         {import.meta.env.DEV && (
-          <p>개발용 게스트로 이용 중이에요. 공지는 예시 데이터이며 알림과 읽음 기록은 서버에 저장돼요. 연결 쿠키를 지우면 새 게스트로 시작해요.</p>
+          <p>개발 환경이에요. 연결된 데이터 소스에 따라 공지 목록이 달라질 수 있어요.</p>
         )}
       </footer>
     </div>

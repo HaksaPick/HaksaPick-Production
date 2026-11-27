@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { ArrowRight, Check, CheckCircle2, CircleHelp, Info, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, ShieldCheck, Sparkles, X } from './icons.tsx';
 import { AcademicProfileForm } from './AcademicProfileForm.tsx';
 import type { ChangeOperation, ChatGateway, ChatResponse, ChatTurn, ConfirmedSnapshot, SearchResult } from './chatApi.ts';
@@ -8,6 +8,8 @@ import { shouldResurfacePendingProposal } from './proposalPresentation.ts';
 
 export interface ChatPanelProps {
   gateway: ChatGateway;
+  headingRef?:RefObject<HTMLHeadingElement>;
+  onSnapshot?:(value:ConfirmedSnapshot)=>void;
   mode?: 'live' | 'preview' | 'local' | 'local-claude';
 }
 type ProposalStatus = 'pending' | 'approved' | 'cancelled' | 'superseded' | 'verification-needed';
@@ -95,8 +97,10 @@ export function SearchCards({result,busy,onDetails}: {result:SearchResult;busy:b
     <p className="hpc-search-note">{['current','history','reason'].includes(result.kind??'') ? '저장된 추천 판단입니다. 신청 가능 여부는 최신 원문을 확인해 주세요.' : '수집된 공지의 원문 일부입니다. 모집 중 여부와 지원 자격은 원문을 확인해 주세요.'}</p>
   </section>;
 }
-export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
+export function ChatPanel({ gateway, mode = 'live',headingRef,onSnapshot }: ChatPanelProps) {
   const [snapshot, setSnapshot] = useState<ConfirmedSnapshot | null>(null);
+  const snapshotCallback=useRef(onSnapshot);snapshotCallback.current=onSnapshot;
+  useEffect(()=>{if(snapshot)snapshotCallback.current?.(snapshot);},[snapshot]);
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -255,7 +259,7 @@ export function ChatPanel({ gateway, mode = 'live' }: ChatPanelProps) {
   return (
     <section className="hpc-root" aria-label="HaksaPick 채팅">
       <div className="hpc-heading">
-        <div><span className="hpc-eyebrow">MY HAKSAPICK</span><h1>채팅</h1><p>관심 있는 학교 소식을 대화로 정리하고, 확인한 뒤 적용하세요.</p></div>
+        <div><span className="hpc-eyebrow">MY HAKSAPICK</span><h1 ref={headingRef} tabIndex={-1}>채팅</h1><p>관심 있는 학교 소식을 대화로 정리하고, 확인한 뒤 적용하세요.</p></div>
         <span className="hpc-heading-pill"><Sparkles size={14} aria-hidden="true"/> 관심 조건 맞춤 설정</span>
       </div>
       {(mode === 'local' || mode === 'local-claude') && <div className="hpc-preview-banner" role="status"><Info size={16} aria-hidden="true"/> <span>{mode === 'local-claude' ? '로컬 서버 연결 모드입니다. 실제 Claude Haiku API를 호출하며 비용이 발생합니다. 테스트 데이터만 입력하세요.' : '로컬 서버 연결 모드입니다. 실제 Backend와 테스트 DB를 사용하며 AI 응답은 개발용 Mock입니다. 실제 계정 정보는 입력하지 마세요.'}</span></div>}
