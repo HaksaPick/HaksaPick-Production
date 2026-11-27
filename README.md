@@ -2,135 +2,195 @@
 
 # HaksaPick
 
-**놓치기 쉬운 학교 소식, 나에게 필요한 공지만 한곳에서.**
+**흩어진 학교 공지를 한곳에서, 나에게 필요한 소식은 놓치지 않도록.**
 
-학교 공지 수집 데이터에서 필요한 소식을 찾고, 관심 조건과 학적 정보를 바탕으로 맞춤 추천·알림을 제공하는 서비스입니다.
+충남대학교 학생을 위한 공지 통합 탐색 · 개인 맞춤 추천 · 알림 서비스
 
 ![React](https://img.shields.io/badge/React-18-20232A?logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3-6DB33F?logo=springboot&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-Python_3.11-009688?logo=fastapi&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?logo=supabase&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.10-6DB33F?logo=springboot&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?logo=supabase&logoColor=white)
 
-[주요 기능](#주요-기능) · [이용 흐름](#이용-흐름) · [아키텍처](#시스템-아키텍처) · [실행 방법](#실행-방법) · [플랫폼 연동](#플랫폼-연동) · [검증 상태](#검증-상태)
+[프로젝트 소개](#프로젝트-소개) · [주요 기능](#주요-기능) · [이용 흐름](#이용-흐름) · [시스템 아키텍처](#시스템-아키텍처) · [실행 방법](#실행-방법) · [개발 기록](#담당-영역별-개발-기록)
 
 </div>
 
-## 현재 통합 범위
+## 프로젝트 소개
 
-A(수집기)는 별도 저장소에서 운영하며 공용 Supabase에 공지를 저장합니다. 이 저장소는 B(대화·개인화·추천)와 C(맞춤 공지·알림·피드백)의 실행 코드를 하나의 Backend와 Frontend로 통합합니다. A의 수집 완료 이벤트 수신 API는 구현되어 있으나 실제 수집기 호출 연결은 남아 있습니다.
+장학금, 인턴십, 학사 일정, 교내 프로그램은 대학 본부와 학과, 여러 사업단의 게시판에 흩어져 있습니다. 학생은 여러 페이지를 반복해 방문해야 하며, 관심 있는 공지를 찾더라도 지원 대상이나 신청 기간을 직접 비교해야 합니다.
 
-| 영역 | 역할 |
+HaksaPick은 이러한 탐색 부담을 줄이기 위해 학교의 공개 공지를 모으고, 학생의 관심사와 학적 정보를 바탕으로 필요한 소식을 찾도록 돕는 팀 프로젝트입니다. 단순히 제목을 모아 보여주는 데 그치지 않고 **수집 → 개인화 판단 → 공지 전달**까지 연결합니다. 최종 신청은 학교 공지 원문에서 진행합니다.
+
+| 기존 불편 | HaksaPick의 접근 |
 | --- | --- |
-| A | 공지 수집 및 원문·버전 저장 |
-| B | 관심 조건·학적 정보, AI 대화, 검색, 개인화 평가·추천 작업 |
-| C | 추천 목록·분류·전체 개수, 알림·읽음·피드백 및 화면 갱신 |
+| 여러 게시판을 반복해서 방문 | 공개 학교 공지의 통합 수집 및 원문 연결 |
+| 많은 공지 중 필요한 소식을 직접 탐색 | 자연어 검색과 관심 조건에 따른 맞춤 공지 |
+| 지원 자격·마감일을 일일이 확인 | 관련성, 지원 요건, 마감 상태와 판단 근거 표시 |
+| 새로운 소식이나 신청 기회를 놓침 | 추천 결과에 따른 사이트 내부 알림과 미확인 관리 |
+
+### 하나의 서비스, 세 가지 역할
+
+```mermaid
+flowchart LR
+    S["대학 본부 · 학과 · 사업단"] --> A["A · 수집<br/>공지 원문 · 메타데이터"]
+    A --> B["B · 개인화<br/>검색 · 판단 · 추천"]
+    B --> C["C · 전달<br/>맞춤 공지 · 알림 · 피드백"]
+    C --> U["학생<br/>확인 · 신청"]
+    classDef collection fill:#e8f1ff,stroke:#527bb7,color:#17395c
+    classDef personalize fill:#eee9ff,stroke:#7866b1,color:#35245c
+    classDef delivery fill:#e6f4ee,stroke:#46876c,color:#194b37
+    class A collection
+    class B personalize
+    class C delivery
+```
+
+이 저장소는 팀의 통합 서비스 저장소입니다. A 수집기는 별도 저장소에서 실행되고 공용 Supabase에 데이터를 저장합니다. B와 C의 실행 코드는 이 저장소의 공통 Frontend·Backend에 통합됩니다. A의 저장 완료 이벤트 수신 API는 구현되었으며 실제 수집기 호출 연결 및 운영 환경 검증은 남아 있습니다.
 
 ## 주요 기능
 
-### 1. 대화형 공지 탐색
+<table>
+<thead><tr><th width="33%">A · 공지 수집 및 데이터 관리</th><th width="33%">B · AI 탐색 및 개인화</th><th width="34%">C · 맞춤 공지 및 알림</th></tr></thead>
+<tbody><tr>
+<td valign="top"><strong>여러 학교 게시판을 한곳으로</strong><ul><li>학교 게시판 목록·상세 공지 수집</li><li>게시판 우선순위별 정기 수집 및 수동 실행</li><li>제목·본문·게시일·출처·원문 URL 구조화</li><li>신규 공지 및 원문 변경 감지</li><li>첨부파일 이름·링크와 수집 성공·실패 기록 관리</li></ul></td>
+<td valign="top"><strong>나에게 필요한 공지를 탐색</strong><ul><li>자연어 검색 및 후속 질문으로 결과 좁히기</li><li>선택형 학적 정보와 관심 조건 설정</li><li>포함·제외·중요도 및 변경안 검토·승인</li><li>관련성·지원 자격·마감 상태 평가</li><li>일회성 검색과 지속 수신, 현재·과거 추천 조회</li></ul></td>
+<td valign="top"><strong>필요한 소식을 확인하고 관리</strong><ul><li>추천·확인 필요·자격 미충족·마감 분류</li><li>추천 이유·확인 사항·원문 링크 제공</li><li>맞춤 공지 목록·전체 개수·페이지 조회</li><li>알림 생성·중복 방지·미확인·읽음 관리</li><li>실시간 화면 갱신과 도움돼요·관련 없어요 피드백</li></ul></td>
+</tr></tbody></table>
 
-| 기능 | 설명 |
-| --- | --- |
-| 자연어 검색 | 원하는 학교 소식을 문장으로 요청하면 실제 수집 공지를 검색합니다. |
-| 다중 턴 검색 | 직전 검색 결과에서 지역·지원 대상 등을 기준으로 다시 좁히거나 특정 공지의 상세 내용을 확인합니다. |
-| 게시판·게시일 필터 | 게시 부서 및 기간을 지정해 검색합니다. |
-| 원문 근거 및 링크 | 제목·게시일·출처와 원문 일부를 표시하고, 지원 자격·신청 방법·기간을 확인할 수 있도록 돕습니다. 유사한 재게시 공지는 가능한 범위에서 묶습니다. |
-| 일회성·지속 수신 구분 | 이번에만 검색하거나, 관심 있는 소식을 앞으로도 받아보기 위한 변경안을 검토할 수 있습니다. |
-
-### 2. 개인화 설정
-
-| 기능 | 설명 |
-| --- | --- |
-| 학적 정보 | 학과·학년·학적 상태·취득 학점·직전 학기 평점 및 만점을 선택적으로 입력·수정합니다. |
-| 자연어 관심 조건 | 대화를 통해 관심 주제와 포함·제외 조건을 추가·수정·삭제합니다. |
-| 조건 중요도 | 꼭 알려주기·우선 추천·추천 제외·가급적 제외를 구분합니다. |
-| 변경안 검토 및 승인 | 제안된 조건을 검토·수정·취소하며 명시적 승인 후에만 확정 설정으로 저장합니다. |
-| 대화 상태 유지 | 동일 사용자·브라우저 탭에서 메뉴 이동 및 새로고침 후 대화를 복원하고, 새 대화를 시작할 수 있습니다. 유효한 미승인 변경안은 서버 확인 후 복원합니다. |
-
-### 3. 개인 맞춤 공지
-
-| 기능 | 설명 |
-| --- | --- |
-| 개인화 평가 | 공지 원문과 저장된 관심 조건·학적 정보를 비교하여 관련성, 지원 자격, 마감 상태를 판단합니다. |
-| 추천 분류 | 추천·확인 필요·자격 미충족을 구분하고 마감된 공지를 별도로 표시할 수 있습니다. |
-| 추천 이유·확인 사항 | 개인화 판단 근거와 추가 확인이 필요한 내용을 표시합니다. 원문만으로 확정할 수 없는 지원 자격은 단정하지 않습니다. |
-| 현재 추천·이력 | 저장된 현재 추천, 과거 추천 이력 및 특정 공지의 추천 판단 기록을 채팅에서 조회할 수 있습니다. |
-| 목록 조회·갱신 | 맞춤 공지의 전체 개수와 페이지 단위 목록을 조회하고, 추천 계산 요청과 결과 조회를 구분합니다. |
-
-### 4. 알림 및 피드백
-
-| 기능 | 설명 |
-| --- | --- |
-| 추천 알림 | 알림 정책을 충족하는 추천 공지에 사이트 내부 알림을 생성하며, 동일 사용자·공지·버전의 중복 알림을 방지합니다. |
-| 알림 확인 | 전체·미확인 알림 조회, 미확인 개수, 개별 및 공지별 읽음 처리를 지원합니다. |
-| 실시간 갱신 | 추천·알림 변경 신호를 SSE로 전달하고 화면에서 최신 목록을 다시 조회합니다. |
-| 원문 이동·피드백 | 공지 원문을 열고 도움돼요·관련 없어요 피드백을 저장하거나 취소합니다. 피드백만으로 관심 조건을 자동 변경하지 않습니다. |
-
-> 위 기능은 통합 코드의 제공 범위입니다. 자동 추천 Worker와 유료 호출은 기본 비활성화되어 있으며 A 수집 완료 이벤트의 실제 호출 연결, 운영 알림/SSE, 플랫폼 인증 및 외부 접속은 별도 운영 검증이 필요합니다. 검증 상태는 [아래 표](#검증-상태)를 참고하세요.
+첨부파일은 A에서 이름과 링크를 수집하지만 현재 AI 분석 대상은 수집된 공지 본문입니다. 지원 자격이 불확실하면 확인 필요로 표시하며, 피드백만으로 관심 조건을 자동 변경하지 않습니다.
 
 ## 이용 흐름
 
+### 학생은 어떻게 이용하나요?
+
+예시: AI 관련 인턴십을 찾는 학생이 서비스에 들어와 관심사를 설정하는 상황입니다. 실제 공지나 추천 결과를 만들어 낸 예시가 아니라 이용 절차를 설명하는 시나리오입니다.
+
 ```mermaid
-flowchart LR
-    A["서비스 진입"] --> B["학적 정보 입력<br/>또는 건너뛰기"]
-    B --> C["AI 채팅"]
-    C --> D["관심 조건 변경안"]
-    D --> E{"사용자 확인"}
-    E -->|수정| C
-    E -->|승인| F["관심 조건 저장"]
-    F --> G["개인 맞춤 공지"]
-    G --> H["원문 확인 · 피드백"]
+flowchart TD
+    START["서비스 진입"] --> HOME["맞춤 공지 · 알림 · AI 채팅"]
+    HOME --> SEARCH["채팅으로 공지 찾기"]
+    SEARCH --> CARD["실제 검색 결과 · 원문 확인"]
+    CARD --> AGAIN["후속 질문으로 범위 좁히기"]
+    AGAIN --> CARD
+    HOME --> PROFILE["내 정보 입력 또는 건너뛰기"]
+    PROFILE --> PREF["관심 조건 요청"]
+    PREF --> REVIEW{"변경안 검토"}
+    REVIEW -->|"수정"| PREF
+    REVIEW -->|"취소 / 이번에만"| HOME
+    REVIEW -->|"승인"| SAVE["관심 조건 저장"]
+    SAVE --> RESULT["맞춤 공지 분류 · 추천 이유"]
+    RESULT --> ALERT["추천 알림 · 원문 · 피드백"]
+    classDef search fill:#e8f1ff,stroke:#527bb7,color:#17395c
+    classDef choice fill:#eee9ff,stroke:#7866b1,color:#35245c
+    classDef result fill:#e6f4ee,stroke:#46876c,color:#194b37
+    class SEARCH,CARD,AGAIN search
+    class PROFILE,PREF,REVIEW,SAVE choice
+    class RESULT,ALERT result
 ```
 
-AI가 제안한 관심 조건은 사용자 승인 전까지 확정되지 않습니다. 일회성 검색은 저장된 조건을 변경하지 않으며, 확인되지 않은 지원 자격은 확인 필요로 표시합니다.
+| 단계 | 사용자 경험 |
+| --- | --- |
+| 찾아보기 | “AI 인턴십 공지를 찾아줘.” → 실제 수집 공지와 원문 확인 |
+| 설정하기 | “앞으로도 이런 소식을 받고 싶어.” → 제안된 조건 검토 및 승인 |
+| 확인하기 | 추천 이유, 지원 자격, 확인할 사항, 마감 상태를 확인 |
+| 관리하기 | 새 추천 알림 확인, 읽음 처리, 원문 이동, 피드백 |
 
-채팅은 같은 사용자·브라우저 탭에서 최대 80개 메시지를 유지합니다. 새로고침 후 완료된 대화와 유효한 변경안을 복원하되 미완료 유료 요청을 자동 재전송하지 않습니다. 새 대화 또는 사용자 전환 시 채팅 상태를 정리합니다. 장기 대화 기록이나 기기 간 대화 동기화는 제공하지 않습니다.
+별도 회원가입·로그인 화면은 만들지 않고 기존 플랫폼이 식별한 사용자 문맥을 사용합니다. 현재 관리자 PC의 로컬 검증 환경에서는 격리된 개발 게스트로 실행합니다.
 
 ## 시스템 아키텍처
 
+### 전체 시스템
+
 ```mermaid
 flowchart TB
-    U["사용자"] --> FE["Frontend<br/>React · TypeScript"]
-    FE -->|"공통 인증 · REST / SSE"| BE["Backend<br/>Spring Boot"]
-    subgraph SUP["Supabase · PostgreSQL"]
-        ADB["A · 수집 공지"]
-        BDB["B · 학적 정보 · 관심 조건 · 추천"]
-        CDB["C · 알림 · 피드백"]
+    SCHOOL["학교 공개 게시판"]
+    subgraph A["A · Data Collection"]
+        JOB["GitHub Actions<br/>정기 / 수동 수집"]
+        CRAWLER["Python Crawler<br/>Requests · BeautifulSoup"]
+        JOB --> CRAWLER
     end
-    A["A · 공지 수집기"] --> ADB
-    A -.->|"저장 완료 이벤트"| BE
-    BE -->|"읽기"| ADB
-    BE <-->|"저장 · 조회"| BDB
-    BE <-->|"저장 · 조회"| CDB
-    BE <-->|"서버 내부 API"| CORE["Core<br/>FastAPI · LangChain · LangGraph"]
-    CORE <-->|"구조화 판단"| LLM["Claude Haiku"]
+    subgraph DB["공용 Supabase · PostgreSQL"]
+        DATA["공지 · 게시판 · 첨부 링크 · 수집 로그"]
+        PREF["사용자 설정 · 추천 작업 · 분석 / 추천 기록"]
+        NOTI["알림 · 읽음 · 피드백"]
+    end
+    subgraph SERVICE["HaksaPick 통합 서비스"]
+        FE["React · TypeScript<br/>채팅 · 맞춤 공지 · 알림"]
+        BE["Spring Boot<br/>공통 인증 · 사용자 API · 추천/알림 연동"]
+        CORE["FastAPI · LangChain · LangGraph<br/>검색 · 개인화 판단"]
+        FE <-->|"REST / SSE"| BE
+        BE <-->|"내부 인증 API"| CORE
+    end
+    SCHOOL --> CRAWLER
+    CRAWLER --> DATA
+    CRAWLER -.->|"저장 완료 이벤트: 호출 연결 대기"| BE
+    BE <-->|"조회"| DATA
+    BE <--> PREF
+    BE <--> NOTI
+    CORE <-->|"구조화 응답"| LLM["Claude Haiku"]
+    STUDENT["학생 / 플랫폼 호스트"] --> FE
 ```
 
-### 추천 처리
+실선은 구현된 데이터 흐름과 연결 구조, 점선은 실제 발신 측 연결이 남은 수집 완료 이벤트입니다. 운영 추천 Worker는 명시적으로 활성화해야 합니다.
+
+### 데이터에서 추천·알림까지
 
 ```mermaid
 flowchart LR
-    N["학교 공지"] --> R["메타데이터 · 관련어 · BM25"]
-    R --> M["원문 공통 분석"]
-    M --> P["개인화 관련성 · 지원 자격"]
-    P --> V["근거 검증 · 정책 분류"]
-    V --> S["추천 기록 저장"]
-    S --> UI["맞춤 공지"]
-    S -->|"알림 가능한 추천만"| T["알림"]
+    subgraph A["A · 수집"]
+        COL["게시판 수집"] --> PARSE["파싱 · 정규화"]
+        PARSE --> VER["ID · content_hash<br/>신규 / 변경 구분"]
+    end
+    subgraph B["B · 분석"]
+        CAND["후보 검색<br/>메타데이터 · BM25 Bigram"] --> COMMON["원문 공통 분석"]
+        COMMON --> PERSONAL["개인별 관련성 · 자격"]
+        PERSONAL --> POLICY["근거 검증 · 정책 분류"]
+    end
+    subgraph C["C · 전달"]
+        LIST["맞춤 공지 · 분류 · 이유"] --> USER["학생 확인 · 피드백"]
+        PUSH["알림 · 중복 방지<br/>커밋 후 SSE"] --> USER
+    end
+    VER --> CAND
+    POLICY --> LIST
+    POLICY -->|"알림 조건 충족"| PUSH
 ```
+
+### 주요 엔지니어링 결정
+
+| 영역 | 문제 | 구현 방식 |
+| --- | --- | --- |
+| A · 수집 | 여러 게시판의 서로 다른 수집 주기와 중복·변경 공지 | 우선순위별 Actions 스케줄, 게시판·게시글 번호 유일 키, SHA-256 내용 해시, 수집 기록 |
+| B · 개인화 | 표현이 다른 검색어, 불명확한 자격 조건, 반복 LLM 비용 | 관련어 확장과 BM25 Bigram, 구조화된 LLM 응답, 공통 분석 캐시, 명시적 승인과 근거 검증 |
+| C · 전달 | 추천 목록과 알림 상태 불일치, 반복 알림 | 추천 제공 인터페이스, 사용자·공지·버전 기반 알림 중복 방지, 트랜잭션 이후 SSE, 피드백 저장 |
+| 공통 · 운영 | 서비스 간 인증·소유권·설정 분리 | C 기반 JWT subject, Backend 경유 접근, 제한 DB 권한, 내부 Core 인증 및 비용 한도 |
+
+### 기술 스택
+
+| 영역 | 기술 |
+| --- | --- |
+| A · 데이터 수집 (별도 저장소) | Python 3.12, Requests, BeautifulSoup, psycopg, FastAPI, GitHub Actions |
+| B · AI Core | Python 3.11, FastAPI, Pydantic, Poetry, LangChain, LangGraph, Claude Haiku |
+| 통합 Backend | Java 17, Spring Boot 3.3.10, Gradle, JPA/JDBC, JWT Bearer |
+| 통합 Frontend | React 18, TypeScript 5.7, Vite 6, Tailwind 4, REST, fetch SSE |
+| 공용 데이터베이스 | Supabase / PostgreSQL (자동 테스트 및 단독 개발: H2) |
 
 ## 저장소 구조
 
 ```text
-frontend/   React 서비스 화면
-backend/    Spring Boot API, 사용자별 설정, 추천 큐, 알림 및 피드백
-core/       FastAPI 기반 대화·검색·추천 엔진
-run_host.py 관리자 PC에서 통합 실행·검증·빌드
-.env.host.example  로컬 통합 환경 설정 템플릿
+HaksaPick-Production/
+├── frontend/          통합 사용자 화면
+├── backend/           공통 인증 · 설정 · 추천 · 알림 API
+├── core/              AI 대화 · 검색 · 추천 엔진
+├── run_host.py         통합 실행 · 검증 · 배포용 빌드
+└── .env.host.example   관리자 환경 설정 템플릿
+
+Database-Crawler/       A 수집기 (별도 저장소)
 ```
 
 ## 실행 방법
+
+<details>
+<summary>의존성 설치 · 관리자 설정 · 실제 DB 및 Claude 실행</summary>
 
 ### 관리자 설정 및 실제 공유 Supabase 통합 실행
 
@@ -203,7 +263,13 @@ Backend는 `production,supabase` 프로필로 실행하며 실제 JDBC URL과 �
 
 Core는 Backend에서만 접근할 수 있는 서버에 배포하고 동일한 내부 토큰을 주입합니다. Claude API 키는 Core에만 주입합니다. Frontend는 `npm ci && npm run build`로 생성된 dist를 플랫폼의 /tools/haksapick/에 배포하고, /api 프록시·호스트 tokenProvider·subscribeAuthChange·CommonResponse 어댑터를 실제 플랫폼에서 제공해야 합니다. 실제 배포 호스트와 플랫폼 인증/응답 규격, A 수집기 서비스 토큰 및 이벤트 호출 확인은 필수입니다. 운영 추천 Worker 및 유료 호출은 검증된 예산과 큐 운영 범위에 따라 명시적으로 활성화합니다.
 
+</details>
+
 ## 플랫폼 연동
+
+<details>
+<summary>플랫폼 인증 · API · DB · 운영 환경 설정</summary>
+
 
 API basePath는 `/api/tools/haksapick`, 화면 경로는 `/tools/haksapick/`입니다. Frontend는 Backend에만 접근하며 Supabase와 Core를 직접 호출하지 않습니다.
 
@@ -296,7 +362,13 @@ Content-Type: application/json
 
 최대 100개의 중복 없는 양의 ID를 전달합니다. HTTP 202는 대기열 등록을 의미하며 분석 완료가 아닙니다. 실제 수집기 호출 연결과 운영 토큰 발급은 A·플랫폼 연동 단계에서 확인합니다.
 
+</details>
+
 ## 테스트
+
+<details>
+<summary>모듈별 자동 테스트 명령</summary>
+
 
 ```powershell
 # 각 디렉터리에서 실행
@@ -313,6 +385,8 @@ npm run build
 
 공유 DB 검증은 별도의 opt-in 롤백 테스트를 사용합니다. 통합 검증에서는 실제 유료 AI 호출을 기본 차단합니다.
 
+</details>
+
 ## 검증 상태
 
 | 검증 범위 | 결과 |
@@ -320,26 +394,49 @@ npm run build
 | 통합 기능 CI (3ee5ab6) | Frontend·Backend·Core·Windows/Linux 실행기·통합 범위 검사 6/6 성공 ([실행 결과](https://github.com/HaksaPick/HaksaPick-Production/actions/runs/46024705937)) |
 | 실제 Supabase 공유 DB | 제한 계정 연결 및 테스트 사용자 롤백 성공 (이전 통합 실행) |
 | 실제 Claude 통합 | 제안·승인·검색·추천 평가·테스트 사용자 분리 및 롤백 성공 (이전 유료 smoke) |
-| 브라우저 QA Round 02 | 24개 중 통과 14 / 부분 통과 9 / 판정 대기 1; 이후 수정 반영, 사용자 요청에 따라 추가 수동 회귀 생략 |
+| B 담당 통합 전 브라우저 QA Round 02 | 24개 중 통과 14 / 부분 통과 9 / 판정 대기 1; 이후 수정 반영, 사용자 요청에 따라 추가 수동 회귀 생략 |
 | 공유 추천 Worker·C 알림/SSE·A 실제 이벤트 | 운영 환경에서 추가 검증 필요 |
 | 플랫폼 JWT·CommonResponse·외부 사용자 접속 | 실제 플랫폼 연결 및 배포 검증 필요 |
 
-위 성공 기록은 각 검증 시점의 코드에 대한 결과이며 최신 코드의 모든 실제 운영 흐름을 보장하지 않습니다. QA 화면 및 상세 기록은 [B 개발 저장소](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/evidence/production-qa)에만 관리합니다.
+위 성공 기록은 각 검증 시점의 코드에 대한 결과이며 최신 코드의 모든 실제 운영 흐름을 보장하지 않습니다. 통합 전 B 담당자가 수행한 수동 QA의 상세 기록은 [담당 영역별 개발 기록](#담당-영역별-개발-기록)에서 별도로 확인할 수 있습니다.
 
-## 개발 저장소
+## 담당 영역별 개발 기록
 
-| 영역 | 저장소 |
+팀 전체의 구현과 운영 계약은 위에서 설명했습니다. 세부 설계, 개발 당시의 판단, 실험 및 검증 과정까지 살펴보고 싶은 분은 각 담당 영역의 독립 자료를 참고할 수 있습니다. 통합 저장소는 실행 코드와 기능 검증 코드를 중심으로 유지합니다.
+
+| 영역 | 독립 개발 자료 |
 | --- | --- |
-| A · 공지 수집 | [Database-Crawler](https://github.com/HaksaPick/Database-Crawler) |
-| B · 대화형 개인화 및 추천 | [haksapick-chat](https://github.com/HaksaPick/haksapick-chat) |
-| C · 공지·알림 연동 | [C 기존 API 및 연동 문서](https://github.com/HaksaPick/HaksaPick-Production/tree/docs/c) (통합 전 계약 참고; 현재 구현과 다른 예시·미연동 설명은 본 README 및 실행 코드 우선) |
+| **A · 공지 수집 및 데이터 관리** | [수집기 저장소](https://github.com/HaksaPick/Database-Crawler) · [데이터 관리 진행 기록](https://github.com/HaksaPick/Database-Crawler/blob/main/A_데이터관리_진행상황_정리.pdf) · [API 명세](https://github.com/HaksaPick/Database-Crawler/blob/main/API_명세서_v2.pdf) |
+| **B · 대화형 개인화 및 AI 추천** | [독립 개발 저장소](https://github.com/HaksaPick/haksapick-chat) · [개발 과정과 기술 회고](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/technical-review) · [통합 전 QA](https://github.com/HaksaPick/haksapick-chat/blob/8b5571a9356fdc0bc191be8cce4a0f1c59cd6375/docs/evidence/production-qa/README.md) |
+| **C · 공지·알림·피드백** | [독립 연동 문서](https://github.com/HaksaPick/HaksaPick-Production/tree/docs/c) · [API 명세](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/API_SPEC.md) · [통합 가이드](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/INTEGRATION_C.md) |
 
-상세 설계, 개발 과정, 평가 자료는 각 개발 저장소에서 관리합니다. 이 저장소에는 서비스 실행 코드와 기능 검증 코드만 유지합니다.
+<details>
+<summary>B 담당자 개발 기록 — B는 어떻게 개발했는가?</summary>
 
+B를 담당한 개발자가 요구사항을 정리하고 대화·검색·추천을 설계한 과정, 기술 도입 이유와 실험·검증, 통합 전 문제 발견 및 개선을 별도 저장소에 기록했습니다. 아래는 **B 개인 기여의 상세 자료**이며 팀 전체의 개발 기록을 대신하지 않습니다.
 
-### 검색 및 추천의 제한 사항
+| 자료 | 살펴볼 내용 |
+| --- | --- |
+| [사용자 흐름 기술 회고](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/technical-review) | 사용자 경험별 문제·설계 선택·구현 흐름·개선 |
+| [개발 절차](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/DEVELOPMENT_PROCESS.md) | 요구사항에서 구현·검증까지의 과정 |
+| [실험 및 재현 자료](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/experiments) | 검색·LLM 평가 실험과 근거 |
+| [성능 그래프 및 구조도](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/figures) | 정량 평가와 엔지니어링 시각 자료 |
+| [통합 전 Production QA — 고정 기록](https://github.com/HaksaPick/haksapick-chat/blob/8b5571a9356fdc0bc191be8cce4a0f1c59cd6375/docs/evidence/production-qa/README.md) | Round 01·02 실제 실행, 문제·수정·회귀 검증과 화면 증거 79장 |
+| [QA 최신 기록](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/evidence/production-qa) | 후속 문서 및 추가 개선 내역 |
 
-- 채팅 기록은 인증된 사용자별 브라우저 탭의 sessionStorage에 최대 80개 메시지만 저장합니다. 새로고침 후 완료된 대화를 복원하되 미완료 유료 요청은 자동 재전송하지 않습니다. 새 대화 및 사용자 전환에서 정리합니다. 미승인 변경안은 기존 ID로 Backend에서 소유권, 버전, 유효기간을 다시 확인한 뒤에만 승인할 수 있습니다. 서버 장기 채팅 기록 저장 및 다른 기기 간 동기화는 제공하지 않습니다.
-- 검색의 site_name은 활성 수집 게시판의 이름에 대한 별도 필터이고, 본문 키워드와 다릅니다. 검색 결과는 원문 후보이며 최종 지원 가능 여부를 보장하지 않습니다. 일부 명시적인 학년·재학·단일 학과 요건을 비교하며 복합 조건과 첨부파일은 확인이 필요합니다. 컴퓨터융합학부·인공지능학과·컴퓨터인공지능학부는 출처 검색 별칭으로 처리하되 관련 사업단은 독립 출처로 유지합니다. 별칭은 개인의 지원 자격을 동일하게 확정하는 규칙이 아닙니다.
-- 검색 결과의 중복 통합은 화면 표현만 바꾸며 원본 공지 ID, 버전, 추천 저장 키 및 알림 정책은 변경하지 않습니다.
-- 변경안 승인, 일회성 검색, 공지 상세 조회, 사용자 분리 및 요청 제한은 실제 브라우저에서 추가 검증해야 합니다. 자동 회귀 테스트만으로 실제 Supabase 검색 정밀도나 Claude 의도 해석의 완전성을 보장하지 않습니다.
+개발 기록은 작성 시점의 설계·실험·검증 결과를 보존하며, 현재 통합 코드와 차이가 있을 수 있습니다. 비공개 저장소 자료는 접근 권한이 있는 사용자만 볼 수 있습니다. QA 화면은 본 저장소에 복제하지 않습니다.
+
+</details>
+
+A와 C의 자료는 각 담당 영역의 기록을 그대로 연결하며, 통합 전 문서는 당시 계약을 참고하는 용도입니다. 현재 실행·설정은 이 저장소의 코드와 README를 기준으로 확인합니다.
+
+<details>
+<summary>현재 제품의 제한 사항</summary>
+
+- 동일 사용자·브라우저 탭의 sessionStorage에 완료된 대화 최대 80개를 저장합니다. 장기 채팅 기록과 기기 간 동기화는 제공하지 않습니다. 미승인 변경안은 서버의 소유권·버전·유효기간 재검증이 필요하며 미완료 유료 요청을 자동 재전송하지 않습니다.
+- 게시판 검색은 활성 수집 게시판의 이름과 게시일을 사용합니다. 컴퓨터융합학부·인공지능학과·컴퓨터인공지능학부는 출처 검색 별칭으로 처리하며 사업단은 독립 출처로 유지합니다. 실제 학적 자격을 동일하게 간주하지 않습니다.
+- 복합 지원 요건, 첨부파일 내용, 본문 누락 및 서로 다른 URL의 중복 공지는 추가 확인이 필요합니다. 검색 결과의 중복 통합은 화면 표현이며 원본 ID·버전·추천 저장 키를 바꾸지 않습니다.
+- 자동 추천 Worker와 유료 호출은 기본 OFF입니다. A의 실제 이벤트 발신 연결, 공유 Worker, 실제 운영 알림/SSE, 플랫폼 JWT·CommonResponse 및 외부 사용자 접속 검증은 남아 있습니다.
+- 실제 공지의 최종 신청 가능 여부는 학교 원문에서 확인합니다.
+
+</details>
