@@ -66,4 +66,70 @@ class RecommendationCrosspostPostgresTest {
         assertNotEquals(original,key(title,body.replace("example.org/form","example.org/other"),"2026-11-27"));
         assertNotEquals(original,key(title,body+"\n자격: 3학년 이상","2026-11-27"));
     }
+
+    @Test void pendingUsesOnlyGrantedSourceColumns() throws Exception {
+        // Disposable CI PostgreSQL only. All DDL/fixtures/role changes are rolled
+        // back on one connection; no connection to the shared service database.
+        try (var connection = java.sql.DriverManager.getConnection(
+                "jdbc:postgresql://127.0.0.1:5432/haksapick_test",
+                "haksapick_test", "local-ci-only")) {
+            connection.setAutoCommit(false);
+            var single = new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true);
+            var sql = new JdbcTemplate(single);
+            try {
+                sql.execute("CREATE ROLE b_crosspost_reader NOLOGIN");
+                sql.execute("CREATE TABLE public.sites(site_id text PRIMARY KEY,is_active boolean)");
+                sql.execute("""
+                    CREATE TABLE public.notices(
+                      notice_id bigint PRIMARY KEY,site_id text,title text,body text,url text,
+                      posted_at date,updated_at timestamptz,content_hash text,author text,article_no text)
+                    """);
+                sql.execute("CREATE TABLE public.b_user_preference(owner_id text PRIMARY KEY)");
+                sql.execute("""
+                    CREATE TABLE public.b_recommendation_result(
+                      owner_id text,notice_id text,notice_version text,site_id text,posted_at text,
+                      content_sha256 text,preference_version bigint,policy_revision text,origin text,
+                      bucket text,evaluated_at timestamptz)
+                    """);
+                sql.execute("""
+                    CREATE TABLE public.b_recommendation_deferred(
+                      owner_id text,notice_id text,notice_version text,site_id text,posted_at text,
+                      content_sha256 text,preference_version bigint,policy_revision text,not_before timestamptz)
+                    """);
+                sql.execute("INSERT INTO public.sites VALUES ('site-a',true),('site-b',true)");
+                sql.execute("INSERT INTO public.b_user_preference VALUES ('test-owner')");
+                String body=INTRO+"하여 안내드립니다.\n"+DETAILS;
+                String copy=INTRO+"하니, 관심있는 학생들의 참여 바랍니다.\n"+
+                        DETAILS.replace("가. ","1. ").replace("나. ","2. ").replace("다. ","3. ").replace("라. ","4. ");
+                String insert="""
+                    INSERT INTO public.notices(notice_id,site_id,title,body,url,posted_at,updated_at,content_hash)
+                    VALUES (?,?,?,?,?,(now() AT TIME ZONE 'Asia/Seoul')::date,now(),?)
+                    """;
+                sql.update(insert,1L,"site-a",TITLE,body,"https://example.org/a",
+                        RecommendationHandoff.hash(TITLE+"\n"+body));
+                sql.update(insert,2L,"site-b",TITLE,copy,"https://example.org/b",
+                        RecommendationHandoff.hash(TITLE+"\n"+copy));
+                sql.execute("GRANT USAGE ON SCHEMA public TO b_crosspost_reader");
+                sql.execute("GRANT SELECT(site_id,is_active) ON public.sites TO b_crosspost_reader");
+                sql.execute("""
+                    GRANT SELECT(notice_id,site_id,title,body,url,posted_at,updated_at,content_hash)
+                    ON public.notices TO b_crosspost_reader
+                    """);
+                sql.execute("""
+                    GRANT SELECT ON public.b_user_preference,public.b_recommendation_result,
+                        public.b_recommendation_deferred TO b_crosspost_reader
+                    """);
+                sql.execute("SET LOCAL ROLE b_crosspost_reader");
+                assertFalse(Boolean.TRUE.equals(sql.queryForObject(
+                        "SELECT has_column_privilege(current_user,'public.notices','author','SELECT')",
+                        Boolean.class)));
+                var rows = new RecommendationWorkStore(sql).pending("test-owner",3L,"test-revision",90,false);
+                assertEquals(1,rows.size());
+                assertEquals(TITLE,rows.get(0).title());
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
 }
