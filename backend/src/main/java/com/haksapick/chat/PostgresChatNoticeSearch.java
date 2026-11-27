@@ -67,8 +67,14 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         if (plan.posted_from()!=null) {args.put("fromDate",java.sql.Date.valueOf(plan.posted_from()));sql.append(" AND n.posted_at >= :fromDate");}
         if (plan.posted_to()!=null) {args.put("toDate",java.sql.Date.valueOf(plan.posted_to()));sql.append(" AND n.posted_at <= :toDate");}
         if (plan.site_name()!=null) {
-            args.put("siteName",plan.site_name().replaceAll("\\s+","").toLowerCase(Locale.ROOT));
-            sql.append(" AND strpos(lower(regexp_replace(s.name, '[[:space:]]+', '', 'g')),:siteName)>0");
+            var names=NoticeSearchPresentation.boardNames(plan.site_name());
+            var sourceFilters=new ArrayList<String>();
+            for(int i=0;i<names.size();i++) {
+                String key="siteName"+i;
+                args.put(key,names.get(i));
+                sourceFilters.add("strpos(lower(regexp_replace(s.name, '[[:space:]]+', '', 'g')),:"+key+")>0");
+            }
+            sql.append(" AND (").append(String.join(" OR ",sourceFilters)).append(")");
         }
         List<String> titleGroups=new ArrayList<>();
         if (Set.of("search","refine").contains(plan.mode()) && !plan.groups().isEmpty()) {
@@ -107,6 +113,8 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         // Require substantive title/domain evidence for obvious incidental matches.
         if (listMode && !plan.groups().isEmpty()) rows=rows.stream()
             .filter(row->NoticeSearchPresentation.relevant(row,plan.groups())).toList();
+        AcademicProfile profile=Boolean.TRUE.equals(plan.eligibility_check())?preferences.read(owner).academic_profile():null;
+        if(profile!=null) rows=rows.stream().filter(row->!NoticeSearchPresentation.explicitDepartmentMismatch(row,profile)).toList();
         // Group only in the result list. Exact references and persisted source rows are unchanged.
         var grouped=listMode?NoticeSearchPresentation.group(rows):new NoticeSearchPresentation.Grouped(rows,Map.of());
         limited=limited || grouped.rows().size()>30;
@@ -146,7 +154,6 @@ class PostgresChatNoticeSearch implements ChatNoticeSearch {
         int cap="details".equals(plan.mode())?3:5;
         limited=limited || rows.size()>cap;
         List<String> focus=plan.groups().stream().flatMap(Collection::stream).toList();
-        AcademicProfile profile=Boolean.TRUE.equals(plan.eligibility_check())?preferences.read(owner).academic_profile():null;
         List<NoticeHit> hits=rows.stream().limit(cap).map(r->new NoticeHit(r.id(),r.title(),r.site_id(),
                 r.posted_at(),r.url(),("details".equals(plan.mode()) || Boolean.TRUE.equals(plan.eligibility_check()))
                     ? NoticeSearchPresentation.evidence(r,Boolean.TRUE.equals(plan.eligibility_check()),profile)
