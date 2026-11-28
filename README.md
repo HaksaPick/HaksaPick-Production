@@ -408,7 +408,7 @@ npm run build
 | --- | --- |
 | **A · 공지 수집 및 데이터 관리** | [수집기 저장소](https://github.com/HaksaPick/Database-Crawler) · [데이터 관리 진행 기록](https://github.com/HaksaPick/Database-Crawler/blob/main/A_데이터관리_진행상황_정리.pdf) · [API 명세](https://github.com/HaksaPick/Database-Crawler/blob/main/API_명세서_v2.pdf) |
 | **B · 대화형 개인화 및 AI 추천** | [독립 개발 저장소](https://github.com/HaksaPick/haksapick-chat) · [개발 과정과 기술 회고](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/technical-review) · [통합 전 QA](https://github.com/HaksaPick/haksapick-chat/blob/8b5571a9356fdc0bc191be8cce4a0f1c59cd6375/docs/evidence/production-qa/README.md) |
-| **C · 공지·알림·피드백** | [독립 연동 문서](https://github.com/HaksaPick/HaksaPick-Production/tree/docs/c) · [API 명세](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/API_SPEC.md) · [통합 가이드](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/INTEGRATION_C.md) |
+| **C · 공지·알림·피드백** | [문서 브랜치](https://github.com/HaksaPick/HaksaPick-Production/tree/docs/c) · [설계와 구현 기록](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/C_HANDOFF.md) · [통합 후 검증 기록](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/C_VERIFICATION.md) · [API 명세](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/API_SPEC.md) · [통합 가이드](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/INTEGRATION_C.md) |
 
 <details>
 <summary>B 담당자 개발 기록 — B는 어떻게 개발했는가?</summary>
