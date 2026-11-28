@@ -417,6 +417,7 @@ B를 담당한 개발자가 요구사항을 정리하고 대화·검색·추천�
 
 | 자료 | 살펴볼 내용 |
 | --- | --- |
+| [이해를 돕기 위한 B개발 내용 추가 자료](https://haksapick-technical-docs.vercel.app/b-guide.html) | 실제 화면으로 보는 공지 검색·관심 조건 승인, 사용 기술, 추천 설계와 검증 결과 (Vercel 인증 필요) |
 | [사용자 흐름 기술 회고](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/technical-review) | 사용자 경험별 문제·설계 선택·구현 흐름·개선 |
 | [개발 절차](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/DEVELOPMENT_PROCESS.md) | 요구사항에서 구현·검증까지의 과정 |
 | [실험 및 재현 자료](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/experiments) | 검색·LLM 평가 실험과 근거 |
