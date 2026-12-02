@@ -157,6 +157,10 @@ def wait_http(url, expected, process, timeout=90):
 class Services:
     def __init__(self):
         self.processes = []
+        self.job = None
+        if os.name == "nt":
+            from windows_process_job import WindowsProcessJob
+            self.job = WindowsProcessJob()
 
     def start(self, name, command, directory, env):
         RUNTIME.mkdir(mode=0o700, exist_ok=True)
@@ -166,9 +170,28 @@ class Services:
             process = subprocess.Popen(command, cwd=ROOT / directory, env=env,
                                        stdout=log, stderr=subprocess.STDOUT, **kwargs)
         self.processes.append(process)
+        if self.job:
+            try:
+                self.job.assign(process)
+            except BaseException:
+                # Never continue with an untracked service if job assignment fails.
+                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                raise
         return process
 
     def close(self):
+        if self.job:
+            # Closing the job also stops descendants whose Poetry/npm parent exited.
+            # A second Ctrl+C must not interrupt cleanup halfway through.
+            previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+            try:
+                self.job.close()
+                for process in reversed(self.processes):
+                    process.wait(timeout=10)
+            finally:
+                signal.signal(signal.SIGINT, previous)
+            return
         for process in reversed(self.processes):
             if process.poll() is not None:
                 continue
@@ -213,8 +236,45 @@ def integration_owner(args):
     return owner
 
 
+def integration_attempt_limit(args):
+    maximum = getattr(args, "max_notice_attempts", 5)
+    if type(maximum) is not int or not 1 <= maximum <= 30:
+        raise ValueError("--max-notice-attempts must be between 1 and 30")
+    if maximum != 5 and not args.paid_integration:
+        raise ValueError("--max-notice-attempts requires --paid-integration")
+    return maximum
+
+
+def recommendation_worker_options(args, owner, maximum):
+    """Keep one-user QA opt-in separate from the normal authenticated multi-user service."""
+    daily = getattr(args, "daily_notice_limit", 30)
+    if type(daily) is not int or not 1 <= daily <= 200:
+        raise ValueError("--daily-notice-limit must be between 1 and 200")
+    if daily != 30 and not getattr(args,"paid_service",False):
+        raise ValueError("--daily-notice-limit requires --paid-service")
+    if getattr(args, "paid_service", False):
+        if owner or args.test_owner:
+            raise ValueError("--paid-service does not accept --test-owner")
+        return True, ["--haksapick.recommendation.recovery-enabled=false",
+                      f"--haksapick.recommendation.daily-evaluation-limit={daily}"], (
+            f"Service worker ON (all server-identified users; shared daily notice cap {daily}; Core daily/cost caps unchanged; periodic recovery OFF).")
+    if owner:
+        return True, [f"--haksapick.recommendation.test-owner={owner}",
+                      f"--haksapick.recommendation.test-attempt-limit={maximum}"], (
+            f"Scoped worker ON (recipient {owner}, max {maximum} paid notice attempts per launch; recovery OFF).")
+    return False, [], "Worker OFF."
+
+
 def run(args):
     owner = integration_owner(args)
+    attempt_limit = integration_attempt_limit(args)
+    worker_enabled, worker_args, mode_label = recommendation_worker_options(args,owner,attempt_limit)
+    if owner:
+        print(f"Recommendation recipient: {owner} | launch cap: {attempt_limit} notice attempts; "
+              "the shared daily cap and Core cost limits still apply.", flush=True)
+    elif worker_enabled:
+        print("Recommendation recipients: all server-identified users; no manual user ID. "
+              "Shared daily/cost caps apply; periodic background recovery is OFF.", flush=True)
     env = base_env()
     if args.build_only:
         build(env)
@@ -228,6 +288,7 @@ def run(args):
     db = {**env, "CAMPUS_DB_URL": url, "CAMPUS_DB_USER": user, "CAMPUS_DB_PASSWORD": password}
     if args.smoke_only:
         db_test("com.haksapick.SharedDatabaseRollbackTest", "HAKSAPICK_RUN_SHARED_DB_SMOKE", db)
+        db_test("com.haksapick.chat.SharedRecommendationProgressDatabaseTest", "HAKSAPICK_RUN_SHARED_DB_SMOKE", db)
         print("PASS: shared DB rollback")
         return
 
@@ -235,7 +296,7 @@ def run(args):
              (("CORE_PORT", "18000"), ("BACKEND_PORT", "18080"), ("FRONTEND_PORT", "5175"))]
     verify_ports(ports)
     core_port, backend_port, frontend_port = ports
-    paid = args.paid_chat or args.paid_smoke or args.paid_integration
+    paid = args.paid_chat or args.paid_smoke or args.paid_integration or getattr(args,"paid_service",False)
     token = config_value(config, "HAKSAPICK_CORE_INTERNAL_TOKEN") or secrets.token_hex(32)
     if len(token) < 32:
         raise ValueError("Internal token must be at least 32 characters.")
@@ -246,11 +307,11 @@ def run(args):
         key = config_value(config, "ANTHROPIC_API_KEY") or getpass.getpass("Claude API key: ")
         calls = int(config_value(config, "HAKSAPICK_DAILY_MAX_CALLS", "10"))
         budget = Decimal(config_value(config, "HAKSAPICK_DAILY_BUDGET_USD", "1"))
-        if not key or not budget.is_finite() or not Decimal("0.44096") <= budget <= 20 or not 1 <= calls <= 200:
-            raise ValueError("A key and bounded daily budget (USD 0.44096–20, 1–200 calls) are required.")
+        if not key or not budget.is_finite() or not Decimal("0.44096") <= budget <= 20 or not 1 <= calls <= 600:
+            raise ValueError("A key and bounded daily budget (USD 0.44096–20, 1–600 calls) are required.")
         ledger = config_value(config, "HAKSAPICK_BUDGET_LEDGER_PATH", str(RUNTIME / "ai-budget.sqlite3"))
         core.update(ANTHROPIC_API_KEY=key, HAKSAPICK_PAID_ENABLED="1",
-                    HAKSAPICK_RECOMMENDATION_ENABLED="1" if args.paid_smoke or owner else "0",
+                    HAKSAPICK_RECOMMENDATION_ENABLED="1" if args.paid_smoke or worker_enabled else "0",
                     HAKSAPICK_DAILY_MAX_CALLS=str(calls), HAKSAPICK_DAILY_BUDGET_USD=str(budget),
                     HAKSAPICK_BUDGET_LEDGER_PATH=str(Path(ledger).expanduser().resolve()))
     db_test("com.haksapick.SharedDatabaseRollbackTest", "HAKSAPICK_RUN_SHARED_DB_SMOKE", db)
@@ -286,13 +347,11 @@ def run(args):
         jars = [p for p in (ROOT / "backend/build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
         if len(jars) != 1:
             raise RuntimeError("Expected exactly one executable backend JAR; clean stale build artifacts.")
-        scoped_args = []
-        if owner:
+        if worker_enabled:
             backend["B_RECOMMENDATION_WORKER_ENABLED"] = "true"
-            scoped_args = [f"--haksapick.recommendation.test-owner={owner}"]
         backend_proc = services.start("backend", [tool("java"), "-jar", str(jars[0]),
             "--spring.profiles.active=dev,supabase", "--server.address=127.0.0.1",
-            f"--server.port={backend_port}", *scoped_args], "backend", backend)
+            f"--server.port={backend_port}", *worker_args], "backend", backend)
         wait_http(f"http://127.0.0.1:{backend_port}/api/tools/haksapick/me", 401, backend_proc)
         front = services.start("frontend", [tool("npm"), "run", "preview", "--", "--host",
             "127.0.0.1", "--port", str(frontend_port), "--strictPort", "--outDir", "dist-local"],
@@ -300,8 +359,6 @@ def run(args):
         address = f"http://localhost:{frontend_port}/tools/haksapick/"
         wait_http(address, 200, front)
         wait_http(f"http://127.0.0.1:{frontend_port}/api/tools/haksapick/me", 401, front)
-        mode_label = ("Scoped worker ON (one guest, max 5 paid notice attempts per launch; recovery OFF)."
-                      if owner else "Worker OFF.")
         print(f"READY: {address}\nLoopback integration only; real shared DB. {mode_label}\n"
               "Logs: .runtime/*.log | Ctrl+C stops all three services.", flush=True)
         while all(p.poll() is None for p in services.processes):
@@ -319,7 +376,12 @@ def main():
     mode.add_argument("--paid-smoke", action="store_true", help="bounded real Claude test, no shared worker")
     mode.add_argument("--paid-chat", action="store_true", help="start local built UI with real Claude chat")
     mode.add_argument("--paid-integration", action="store_true", help="real chat and recommendation for one explicit guest only")
+    mode.add_argument("--paid-service", action="store_true", help="real chat, recommendation and notification for all server-identified users; no manual user ID")
     parser.add_argument("--test-owner", help="exact guest user UUID, required for --paid-integration")
+    parser.add_argument("--max-notice-attempts", type=int, default=5,
+                        help="1-30 notice attempts per integration launch (default 5); daily/cost caps unchanged")
+    parser.add_argument("--daily-notice-limit",type=int,default=30,
+                        help="1-200 shared notice attempts per KST day in service mode (default 30); existing usage and Core cost/call caps unchanged")
     args = parser.parse_args()
     try:
         run(args)

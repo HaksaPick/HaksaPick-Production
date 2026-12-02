@@ -29,7 +29,7 @@ class BudgetExceeded(RuntimeError):
 
 class LocalBudget:
     def __init__(self, max_calls: int, micro_usd: int):
-        if not 1 <= max_calls <= 200 or not RESERVE_MICRO_USD <= micro_usd <= 20_000_000:
+        if not 1 <= max_calls <= 600 or not RESERVE_MICRO_USD <= micro_usd <= 20_000_000:
             raise ValueError("invalid_local_budget")
         self.max_calls = max_calls
         self.limit = micro_usd

@@ -66,6 +66,15 @@ def test_diagnostics_do_not_log_untrusted_keys_values_or_error_messages():
     assert "private" not in str(info)
 
 
+def test_search_diagnostics_expose_only_fixed_contract_rule():
+    args = {"topic":"academic", "decision":"no_change", "assistant_message":"private",
+        "search_plan":{"mode":"details", "notice_ids":["1"], "eligibility_check":True}}
+    info = safe_parse_diagnostics(result(error=ValueError("private"), args=args))
+    assert info["schema_errors"] == [{"field":"search_plan", "type":"value_error",
+        "rule":"invalid_eligibility_filter"}]
+    assert "private" not in str(info)
+
+
 def test_confirmed_required_update_and_pending_add_contract():
     parsed = ModelInterpretation.model_validate({
         "topic":"academic", "decision":"propose", "assistant_message":"변경안을 확인해 주세요.",
@@ -87,3 +96,61 @@ def test_system_prompt_json_example_is_literal():
     ])
     assert prompt.input_variables == ["context"]
     assert prompt.format_messages(context="test")[0].content == SYSTEM_PROMPT
+
+
+def test_current_lookup_cannot_end_with_saved_interest_acknowledgment():
+    budget = LocalBudget(2, 1_000_000)
+    adapter = LangChainClaudeInterpreter(PINNED_MODEL, budget)
+    req = DialogueRequest(message="AI나 인공지능 분야 인턴십 올라온 거 있어?",
+        preference_version=1, notice_search_enabled=True, recent_notice_ids=["1"],
+        confirmed_preferences={"conditions":[{"condition_id":"i","polarity":"include","text":"AI 인턴 모집"}]},
+        recent_history=[{"role":"assistant","content":"앞서 공지 1건을 찾았어요."}])
+    missing = ModelInterpretation(topic="academic", decision="no_change",
+        assistant_message="이미 관심 조건에 저장돼 있어요.")
+    found = ModelInterpretation(topic="academic", decision="no_change", assistant_message="찾아볼게요.",
+        search_plan={"mode":"search","groups":[["AI","인턴"]]})
+    adapter._invoke = Mock(side_effect=[result(missing), result(found)])
+    assert adapter.interpret(req).search_plan is not None
+    assert adapter._invoke.call_count == 2
+    assert budget.snapshot()["attempts"] == 2
+
+
+def test_repeated_missing_lookup_plan_fails_within_existing_retry_cap():
+    adapter = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(2, 1_000_000))
+    adapter._invoke = Mock(return_value=result(ModelInterpretation(topic="academic",decision="no_change",
+        assistant_message="이미 관심 조건에 저장돼 있어요.")))
+    with pytest.raises(InvalidStructuredOutput):
+        adapter.interpret(DialogueRequest(message="AI 분야 인턴십 올라온 거 있어?",
+            preference_version=1, notice_search_enabled=True))
+    assert adapter._invoke.call_count == 2
+
+
+@pytest.mark.parametrize("message", ["앞으로 AI 인턴 공지를 받고 싶어.",
+    "공지 검색을 해줄 수 있어?", "내 정보는 어디서 볼 수 있어?"])
+def test_nonlookup_acknowledgment_does_not_force_search_or_extra_call(message):
+    adapter = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(1, 1_000_000))
+    adapter._invoke = Mock(return_value=result(valid()))
+    assert adapter.interpret(DialogueRequest(message=message,preference_version=0,
+        notice_search_enabled=True)).search_plan is None
+    assert adapter._invoke.call_count == 1
+
+
+def test_independent_lookup_isolates_old_conversation_but_keeps_authoritative_state():
+    import json
+    adapter = LangChainClaudeInterpreter(PINNED_MODEL, LocalBudget(1, 1_000_000))
+    found = ModelInterpretation(topic="academic",decision="no_change",assistant_message="찾아볼게요.",
+        search_plan={"mode":"search","groups":[["AI","인턴"]]})
+    adapter._invoke = Mock(return_value=result(found))
+    req = DialogueRequest(message="AI나 인공지능 분야 인턴십 올라온 거 있어?",
+        preference_version=3,notice_search_enabled=True,recent_notice_ids=["1"],
+        academic_profile={"year":4},confirmed_preferences={"conditions":[
+            {"condition_id":"x","polarity":"exclude","strength":"required","text":"국가장학금"}]},
+        recent_history=[{"role":"user","content":"그중 내 학년으로 지원할 수 있는 공지는?"},
+                        {"role":"assistant","content":"조건에 맞는 후보가 없어요."}])
+    before = req.model_dump_json()
+    adapter.interpret(req)
+    sent = json.loads(adapter._invoke.call_args.args[0])
+    assert sent["recent_history"] == [] and sent["recent_notice_ids"] == []
+    assert sent["academic_profile"]["year"] == 4
+    assert sent["confirmed_preferences"] == req.confirmed_preferences.model_dump()
+    assert req.model_dump_json() == before

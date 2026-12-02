@@ -109,6 +109,8 @@ public class RecommendationResultStore {
         List<NotificationCandidate> candidates = new ArrayList<>();
         for (Item i : current(owner, source)) {
             if (!i.visibleAt(now)) continue;
+            var jobs=work.getIfAvailable();
+            if (jobs!=null && jobs.card(owner,policyRevision,i.source().notice_id()).isEmpty()) continue;
             String id = i.source().id(), version = i.source().content_hash();
             notices.add(new NoticeLink(id, version, i.reason()));
             candidates.add(new NotificationCandidate(owner, id, version, true, i.reason()));

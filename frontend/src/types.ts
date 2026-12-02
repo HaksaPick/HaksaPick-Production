@@ -30,6 +30,7 @@ export interface NoticeService {
   getNoticePage?(cursor?:string): Promise<NoticePage>;
   /** 추천 다시 계산 요청(서비스 진입 시). 202는 등록이며 완료가 아니다. */
   requestRecommendationRefresh?(): Promise<void>;
+  getRecommendationProgress?(signal?: AbortSignal): Promise<import('./recommendationProgress').RecommendationProgress>;
   /** 피드백 저장(값) 또는 취소(null). 서버가 확정한 값을 돌려준다. */
   setNoticeFeedback?(noticeId: string, feedback: NoticeFeedback | null): Promise<NoticeFeedback | null>;
 }

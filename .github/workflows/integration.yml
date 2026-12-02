@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: No development material in Production
+      - name: Only reviewed runtime documents and evidence in Production
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -19,10 +19,26 @@ jobs:
           python - <<'PY'
           import os, subprocess
           paths = subprocess.check_output(["git","diff","--name-only","--diff-filter=ACMR",os.environ["BASE_SHA"]+"...HEAD"],text=True).splitlines()
-          forbidden = [p for p in paths if
+          # Explicit runtime contracts, reviewed aggregates and license required
+          # for this integration. Research/archive/quality bulk imports stay blocked.
+          reviewed = {
+              "THIRD_PARTY_NOTICES.md",
+              "docs/AI_OUTPUT_RELIABILITY.md",
+              "docs/RECOMMENDATION_PROGRESS.md",
+              "docs/PUBLICATION_20261202.md",
+              "docs/evidence/2026-12-01-ai-output-comparison.json",
+              "docs/evidence/2026-12-01-eligibility-followup.json",
+              "docs/evidence/2026-12-01-recommendation-progress.md",
+              "docs/evidence/2026-12-02-recommendation-wait.json",
+              "docs/evidence/2026-12-02-recommendation-wait.md",
+              "docs/evidence/2026-12-02-search-semantics-summary.json",
+              "docs/evidence/2026-12-02-search-task-improvement.json",
+              "docs/evidence/2026-12-02-search-task-initial-summary.json",
+          }
+          forbidden = [p for p in paths if p not in reviewed and (
               (p.lower().endswith(".md") and p not in ("README.md","backend/README.md","frontend/README.md"))
               or p.startswith(("docs/","quality/","archive/","core/evaluation/","backend/integration-examples/","frontend/scripts/"))
-              or p in ("core/app/dev_mock.py","core/app/dev_claude.py","core/app/llm/local_demo.py","frontend/src/features/chat/previewGateway.ts")]
+              or p in ("core/app/dev_mock.py","core/app/dev_claude.py","core/app/llm/local_demo.py","frontend/src/features/chat/previewGateway.ts"))]
           if forbidden: raise SystemExit("Forbidden transfer: "+", ".join(forbidden))
           print("Transfer scope passed")
           PY

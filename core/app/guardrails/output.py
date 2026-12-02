@@ -10,6 +10,8 @@ import unicodedata
 from app.schemas.dialogue import DialogueInterpretation, DialogueRequest
 from app.schemas.model_dialogue import ModelInterpretation
 from app.dialogue.strength_policy import resolve_model_proposal
+from app.dialogue.search_policy import normalize_eligibility_refinement
+from app.telemetry import record
 
 
 SAFE_MESSAGE = "학교 공지를 찾거나 관심 조건을 설정할 수 있어요. 관심 있는 소식을 알려주세요."
@@ -80,6 +82,12 @@ def inspect_output(value: DialogueInterpretation, request: DialogueRequest) -> t
         reason = _content_reason(field)
         if reason:
             return DialogueInterpretation(decision="no_change", assistant_message=SAFE_MESSAGE), reason
+    if parsed.search_plan:
+        plan, adjustments = normalize_eligibility_refinement(parsed.search_plan, request)
+        if adjustments:
+            parsed = parsed.model_copy(update={"search_plan": plan})
+            for adjustment in adjustments:
+                record(request.trace_id, "search_plan_adjustment", "ok", reason=adjustment)
     if isinstance(parsed, ModelInterpretation):
         parsed = resolve_model_proposal(request, parsed)
         # Check the final code-generated text as well as the raw model output.
