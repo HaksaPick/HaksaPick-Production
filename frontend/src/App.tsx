@@ -16,6 +16,7 @@ import { clearChatSession } from './features/chat/chatSession.ts';
 import { createHttpChatGateway, type ConfirmedSnapshot } from './features/chat/chatApi.ts';
 import { ProfileOnboarding, ProfileDrawer } from './features/chat/ProfileOnboarding.tsx';
 import { hasAcademicProfile, newerSnapshot, readProfileDismissal, rememberProfileDismissal } from './features/chat/profileOnboardingState.ts';
+import { watchRecommendationProgress, type RecommendationProgress } from './recommendationProgress';
 
 /** 상단 메뉴. 새 화면은 여기와 아래 render의 분기에 추가한다. */
 const PAGES: { page: Page; label: string }[] = [
@@ -58,6 +59,8 @@ export default function App() {
   const [profileOpen,setProfileOpen]=useState(false);
   const [dismissedOwner,setDismissedOwner]=useState<string|null>(null);
   const [chatBusy,setChatBusy]=useState(false);
+  const [progressEpoch,setProgressEpoch]=useState(0);
+  const [progressState,setProgressState]=useState<{owner:string;value:RecommendationProgress|null;error:string|null}|null>(null);
   const [gateway]=useState(()=>createHttpChatGateway({
     requestApi:session.request,
     unwrap:body=>resolveResponseAdapter(localIntegration,window.haksapickHost?.responseAdapter).unwrap(body),
@@ -88,7 +91,7 @@ export default function App() {
   function clearUserState() {
     setNotices([]); setNoticesHasMore(false); setNoticesTotal(undefined); setAlerts([]); setMessage(''); setSyncError('');
     profileSaveAbort.current?.abort();setProfileState(null);setProfileError(false);recommendationRequestedFor.current=null;
-    setProfileOpen(false);setDismissedOwner(null);setChatBusy(false);
+    setProfileOpen(false);setDismissedOwner(null);setChatBusy(false);setProgressState(null);
     pendingRef.current = new Set();
     setPending(new Set());
   }
@@ -126,9 +129,24 @@ export default function App() {
     // 신규 빈 상태에서는 요청하지 않는다. 이후 승인/학적 저장 시 Backend가 직접 enqueue한다.
     if (status === 'ready' && guestUserId && profile && recommendationRequestedFor.current !== guestUserId) {
       recommendationRequestedFor.current = guestUserId;
-      if (profile.conditions.length || hasAcademicProfile(profile.academic_profile)) void actions.requestRecommendations();
+      if (profile.conditions.length || hasAcademicProfile(profile.academic_profile)) {
+        const owner=guestUserId;
+        void actions.requestRecommendations().then(()=>{if(identityRef.current===owner)setProgressEpoch(v=>v+1);});
+      }
     }
   }, [actions, status, guestUserId,profile]);
+  const profileVersion=profile?.preference_version;
+  useEffect(()=>{
+    if(status!=='ready' || route.page!=='notices' || !guestUserId || profileVersion===undefined || !service.getRecommendationProgress)return;
+    const owner=guestUserId;
+    setProgressState({owner,value:null,error:null});
+    return watchRecommendationProgress({
+      read:signal=>service.getRecommendationProgress!(signal),
+      onUpdate:value=>{if(identityRef.current===owner)setProgressState({owner,value,error:null});},
+      onResults:async()=>{if(identityRef.current===owner)await actions.refresh();},
+      onError:error=>{if(identityRef.current===owner)setProgressState({owner,value:null,error});},
+    });
+  },[status,route.page,guestUserId,profileVersion,progressEpoch,service,actions]);
   function dismissProfileIntro() {
     if (!guestUserId) return;
     rememberProfileDismissal(guestUserId);
@@ -227,7 +245,9 @@ export default function App() {
           <NotificationsPage {...pageProps} alerts={alerts} read={id => actions.read(id)} />
         ) : route.page === 'notices' ? (
           <NoticesPage {...pageProps} notices={notices} hasMore={noticesHasMore} totalCount={noticesTotal}
-            loadMore={()=>actions.loadMore()} refresh={()=>actions.refreshNotices()} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner)setMessage(ok?'새 추천을 요청했어요. 결과가 준비되면 목록에 표시돼요.':'추천을 요청하지 못했어요. 다시 시도해 주세요.');}}
+            recommendationProgress={progressState?.owner===guestUserId?progressState.value:null}
+            recommendationError={progressState?.owner===guestUserId?progressState.error:null}
+            loadMore={()=>actions.loadMore()} refresh={async()=>{await actions.refreshNotices();setProgressEpoch(v=>v+1);}} requestRefresh={async()=>{const owner=guestUserId;const ok=await actions.requestRecommendations();if(identityRef.current===owner){setMessage(ok?'추천 요청을 접수했어요.':'추천을 요청하지 못했어요. 다시 시도해 주세요.');setProgressEpoch(v=>v+1);}}}
             setFeedback={(id, value) => actions.setFeedback(id, value)}
             readByNotice={id => actions.read(id, service.markReadByNotice)} />
         ) : null}

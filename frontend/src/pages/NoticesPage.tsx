@@ -3,6 +3,8 @@ import type { Notice, NoticeFeedback } from '../types';
 import { NoticeLink } from '../NoticeLink.tsx';
 import { formatPublished, safeSourceUrl } from '../display.ts';
 import { BUCKET_TABS, formatDeadline, splitByBucket, type BucketRow, type TabBucket } from '../noticeBuckets.ts';
+import { RecommendationProgress } from '../components/RecommendationProgress';
+import { recommendationActive, type RecommendationProgress as Progress } from '../recommendationProgress';
 import {
   EmptyState, LoadState, PageHeading, PageLink, PreferenceSummary, Reason, type PageProps,
 } from '../components/common.tsx';
@@ -20,11 +22,15 @@ const FEEDBACK_BUTTONS: { value: NoticeFeedback; label: string }[] = [
 export function NoticesPage(props: PageProps & {
   notices: Notice[]; hasMore?: boolean; totalCount?:number;loadMore?:()=>Promise<unknown>;refresh?:()=>Promise<unknown>;requestRefresh?:()=>Promise<unknown>; readByNotice: (noticeId: string) => Promise<void>;
   setFeedback?: (noticeId: string, feedback: NoticeFeedback | null) => Promise<unknown>;
+  recommendationProgress?: Progress | null; recommendationError?: string | null;
 }) {
   const { ready, navLink, readOnce, notices, readByNotice, hasMore = false, setFeedback, pending } = props;
   // D-2·D-3b: 선택한 탭과 '지난 공지 포함'은 화면 안에서만 기억한다.
   const [tab, setTab] = useState<TabBucket>('recommend');
   const [includePast, setIncludePast] = useState(false);
+  const progress = props.recommendationProgress ?? null;
+  const analysing = recommendationActive(progress);
+  const requestUnavailable = analysing || progress?.state === 'blocked' || !!props.recommendationError;
   const view = splitByBucket(notices, includePast);
 
   function row({ notice: n, closed, itemsLabel }: BucketRow) {
@@ -130,11 +136,12 @@ export function NoticesPage(props: PageProps & {
               )}
               {/* 추천 쪽이 전체 개수를 주지 않아, 더 있으면 받은 개수 뒤에 +를 붙인다. */}
               <span className="hw-total">표시 {ready ? shownCount : '—'}건{ready && props.totalCount!==undefined?' / 전체 '+props.totalCount+'건':''}</span>
-              {ready && props.refresh && <button className="hw-button" disabled={pending.has('notice-refresh')} onClick={()=>readOnce('notice-refresh',props.refresh!)}>목록 새로고침</button>}
-              {ready && props.requestRefresh && <button className="hw-button" disabled={pending.has('recommendation-refresh')} onClick={()=>readOnce('recommendation-refresh',props.requestRefresh!)}>새 추천 요청</button>}
+              {ready && props.refresh && <button className="hw-button" disabled={pending.has('notice-refresh')} onClick={()=>readOnce('notice-refresh',props.refresh!)}>{pending.has('notice-refresh') ? '목록 불러오는 중…' : '목록 새로고침'}</button>}
+              {ready && props.requestRefresh && <button className="hw-button" disabled={pending.has('recommendation-refresh') || requestUnavailable} onClick={()=>readOnce('recommendation-refresh',props.requestRefresh!)}>{analysing ? '추천 확인 중…' : '새 추천 요청'}</button>}
             </span>
           </div>
-          {LoadState(props) ?? (notices.length === 0 ? emptyAll
+          {ready && <RecommendationProgress progress={progress} error={props.recommendationError} compact={notices.length > 0} />}
+          {LoadState(props) ?? (notices.length === 0 ? (progress || props.recommendationError ? null : emptyAll)
             : view.hasBuckets ? bucketList() : <ul className="hw-rows">{plainRows(notices)}</ul>)}
           {ready && hasMore && props.loadMore && <button className="hw-button" disabled={pending.has('notice-more')} onClick={()=>readOnce('notice-more',props.loadMore!)}>더 보기</button>}
         </section>

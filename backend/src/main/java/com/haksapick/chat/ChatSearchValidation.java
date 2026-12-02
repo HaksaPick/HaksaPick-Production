@@ -48,7 +48,8 @@ final class ChatSearchValidation {
         if ("search".equals(p.mode())) {
             if ((p.groups().isEmpty() && !dates) || !p.notice_ids().isEmpty()) throw invalid();
         } else if (recent.isEmpty() || !recent.containsAll(p.notice_ids())
-                || ("refine".equals(p.mode()) && p.groups().isEmpty() && !dates)
+                || ("refine".equals(p.mode()) && p.groups().isEmpty() && !dates
+                    && !Boolean.TRUE.equals(p.eligibility_check()))
                 || (Set.of("details","reason").contains(p.mode()) && (p.notice_ids().isEmpty() || dates))) throw invalid();
     }
     static List<String> referenceIds(SearchPlan plan,List<String> recent) {

@@ -65,6 +65,33 @@ def test_date_only_and_saved_recommendation_routes():
 
 
 @pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+@pytest.mark.parametrize("ids,selected,allowed", [
+    (["1", "2"], [], True),
+    ([], [], False),
+    (["1", "2"], ["99"], False),
+])
+def test_eligibility_only_refinement_stays_within_recent_sources(runner, ids, selected, allowed):
+    plan = SearchPlan(mode="refine", eligibility_check=True, notice_ids=selected)
+    result = runner(Interpreter(DialogueInterpretation(decision="no_change",
+        assistant_message="지원 자격 근거를 확인할게요.", search_plan=plan))).run(DialogueRequest(
+            message="내 학년으로 지원할 수 있는지 확인해줄래?", preference_version=0,
+            notice_search_enabled=True, recent_notice_ids=ids))
+    assert not result.proposed_changes
+    if allowed:
+        assert result.search_plan == plan
+        assert not result.search_plan.groups
+    else:
+        assert result.decision == "ask" and result.search_plan is None
+
+
+def test_empty_refinement_without_eligibility_is_still_rejected():
+    with pytest.raises(ValidationError):
+        SearchPlan(mode="refine")
+    with pytest.raises(ValidationError):
+        SearchPlan(mode="search", eligibility_check=True)
+
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
 def test_history_query_does_not_require_recent_references(runner):
     r=runner(Interpreter(DialogueInterpretation(decision="no_change",assistant_message="기록을 조회할게요.",
         search_plan=SearchPlan(mode="history"))))
@@ -78,6 +105,9 @@ def test_history_query_does_not_require_recent_references(runner):
     ("공지 ID 900004의 원문을 자세히 보여줘.", ["900004","900005"], "details", [], ["900004"]),
     ("이 공지 자세히 보기", ["900004"], "details", [], ["900004"]),
     ("최근 장학금 공지도 찾아줘", [], "search", [["장학금"]], []),
+    ("AI 인턴 공지를 찾아줘.", [], "search", [["AI", "인턴"], ["인공지능", "인턴"]], []),
+    ("AI 인턴 공지를 찾아줘.", ["1", "2"], "search", [["AI", "인턴"], ["인공지능", "인턴"]], []),
+    ("인공지능 관련 인턴십 공지도 보여주세요.", [], "search", [["AI", "인턴"], ["인공지능", "인턴"]], []),
 ])
 def test_explicit_read_only_search_never_depends_on_provider(runner,message,ids,mode,groups,selected):
     class UnexpectedProvider:
@@ -98,6 +128,8 @@ def test_explicit_unknown_id_does_not_expand_scope(runner):
 def test_mixed_lookup_does_not_bypass_interpreter():
     from app.dialogue.notice_intent import route_grounded_search
     assert route_grounded_search(DialogueRequest(message="최근 장학금 공지도 찾아줘 그리고 앞으로도 받아볼래",
+        preference_version=0,notice_search_enabled=True)) is None
+    assert route_grounded_search(DialogueRequest(message="AI 인턴 공지를 찾아줘. 앞으로도 추천받고 싶어.",
         preference_version=0,notice_search_enabled=True)) is None
 
 @pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
@@ -144,6 +176,32 @@ def test_grounded_user_scenario_routes(message,mode,site,eligibility):
     assert result.search_plan.mode==mode
     assert result.search_plan.site_name==site
     assert result.search_plan.eligibility_check==eligibility
+
+
+@pytest.mark.parametrize("runner", [BasicDialogueRunner, LangGraphDialogueRunner])
+@pytest.mark.parametrize("ids", [["1", "2"], []])
+def test_eligibility_followup_question_uses_recent_sources_without_provider(runner, ids):
+    class UnexpectedProvider:
+        def interpret(self, request):
+            pytest.fail("explicit eligibility followup must not depend on model formatting")
+
+    response = runner(UnexpectedProvider()).run(DialogueRequest(
+        message="그중 학부생이 지원할 수 있는 공지는?", preference_version=0,
+        notice_search_enabled=True, recent_notice_ids=ids))
+    assert not response.proposed_changes
+    if ids:
+        assert response.search_plan.mode == "refine"
+        assert response.search_plan.eligibility_check is True
+        assert not response.search_plan.notice_ids  # Backend uses only recent authorized sources.
+    else:
+        assert response.decision == "ask" and response.search_plan is None
+
+
+def test_eligibility_followup_mixed_setting_request_still_uses_interpreter():
+    from app.dialogue.notice_intent import route_grounded_search
+    assert route_grounded_search(DialogueRequest(
+        message="그중 학부생이 지원할 수 있는 공지는? 앞으로도 추천해줘.",
+        preference_version=0, notice_search_enabled=True, recent_notice_ids=["1"])) is None
 
 
 def test_profile_edit_does_not_invoke_provider_or_change_conditions():

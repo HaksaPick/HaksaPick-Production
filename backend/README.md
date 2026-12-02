@@ -1,5 +1,8 @@
 # HaksaPick Backend
 
+> 2026-12-02 검색·추천 안정성 변경과 상태 API를 반영했습니다.
+> [이번 통합 범위·검증·한계](../docs/PUBLICATION_20261202.md)를 함께 확인해 주세요.
+
 Java17 / Spring Boot3.3.10 / Gradle / PostgreSQL(Supabase)·H2 / JWT resource server.
 
 Windows:

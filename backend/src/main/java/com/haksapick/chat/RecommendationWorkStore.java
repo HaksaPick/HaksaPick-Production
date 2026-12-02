@@ -25,6 +25,33 @@ class RecommendationWorkStore {
     private String testOwner="";
 
     boolean scoped() { return !testOwner.isEmpty(); }
+    boolean acceptsOwner(String owner) { return !scoped() || testOwner.equals(owner); }
+
+    record ProgressRow(boolean completed,boolean processing,String lastError,long processed,long failed,
+                       int dailyAttempts,Instant updatedAt) {}
+
+    @Transactional(readOnly=true)
+    ProgressRow progress(String owner,long version,String revision) {
+        var rows=db.query("""
+            SELECT j.generation<=j.completed_generation AS completed,
+                   j.lease_token IS NOT NULL AND j.lease_until>now() AS processing,j.last_error,
+                   coalesce(r.processed,0) AS processed,coalesce(r.failed,0) AS failed,
+                   coalesce((SELECT attempts FROM public.b_recommendation_daily_budget
+                     WHERE day=(now() AT TIME ZONE 'Asia/Seoul')::date),0) AS daily_attempts,
+                   greatest(j.last_checked_at,r.updated_at) AS updated_at
+            FROM public.b_recommendation_job j
+            LEFT JOIN LATERAL (
+                SELECT count(*) AS processed,count(*) FILTER (WHERE bucket='analysis_error') AS failed,
+                       max(evaluated_at) AS updated_at
+                FROM public.b_recommendation_result
+                WHERE owner_id=j.owner_id AND preference_version=? AND policy_revision=? AND origin='core'
+            ) r ON true
+            WHERE j.owner_id=?
+            """,(rs,i)->new ProgressRow(rs.getBoolean("completed"),rs.getBoolean("processing"),rs.getString("last_error"),
+                    rs.getLong("processed"),rs.getLong("failed"),rs.getInt("daily_attempts"),
+                    rs.getTimestamp("updated_at")==null?null:rs.getTimestamp("updated_at").toInstant()),version,revision,owner);
+        return rows.isEmpty()?null:rows.get(0);
+    }
     RecommendationWorkStore(JdbcTemplate db) {
         this.db = db;
         this.named = new NamedParameterJdbcTemplate(db);
@@ -142,12 +169,21 @@ class RecommendationWorkStore {
                   AND length(trim(n.body))>0 AND length(n.body)<=30000
                   AND length(n.url)<=2000 AND n.url ~ '^https?://[^/[:space:]]+'
                   AND n.content_hash=encode(sha256(convert_to(n.title||chr(10)||n.body,'UTF8')),'hex')
-            ), representatives AS (
-                SELECT DISTINCT ON (n.crosspost_key) n.*
-                FROM public.b_user_preference l CROSS JOIN source_rows n
-                WHERE l.owner_id=?
-                  AND NOT EXISTS (
-                    SELECT 1 FROM public.b_recommendation_result r
+            ), owner_scope AS MATERIALIZED (
+                SELECT owner_id,conditions_json FROM public.b_user_preference WHERE owner_id=?
+            ), interest_terms AS MATERIALIZED (
+                SELECT DISTINCT word AS term
+                FROM owner_scope l
+                CROSS JOIN LATERAL jsonb_array_elements(CASE
+                  WHEN jsonb_typeof(l.conditions_json::jsonb)='array' THEN l.conditions_json::jsonb
+                  ELSE l.conditions_json::jsonb->'conditions' END) c
+                CROSS JOIN LATERAL regexp_split_to_table(lower(c->>'text'),'[^a-z0-9가-힣]+') word
+                WHERE c->>'scope'='notices' AND c->>'polarity'='include' AND length(word)>=2
+                  AND word NOT IN ('관련','모집','공지','또는','대한','알려줘','찾아줘','주세요')
+                ORDER BY word LIMIT 64
+            ), evaluated_keys AS MATERIALIZED (
+                    SELECT DISTINCT done.crosspost_key FROM public.b_recommendation_result r
+                    JOIN owner_scope l ON r.owner_id=l.owner_id
                     JOIN source_rows done ON r.notice_id=done.notice_id::text
                      AND r.notice_version=done.content_hash AND r.site_id=done.site_id
                      AND r.posted_at=done.posted_at::text
@@ -155,23 +191,29 @@ class RecommendationWorkStore {
                         array_to_json(ARRAY[done.title,done.body,done.url])::text,'UTF8')),'hex')
                     WHERE r.owner_id=l.owner_id AND r.preference_version=?
                       AND r.policy_revision=? AND r.origin='core'
-                      AND done.crosspost_key=n.crosspost_key
                       AND (r.bucket<>'analysis_error' OR r.evaluated_at>now()-interval '1 hour')
-                  )
-                  AND (NOT ? OR NOT EXISTS (
-                    SELECT 1 FROM public.b_recommendation_deferred d
+            ), deferred_keys AS MATERIALIZED (
+                    SELECT DISTINCT done.crosspost_key FROM public.b_recommendation_deferred d
+                    JOIN owner_scope l ON d.owner_id=l.owner_id
                     JOIN source_rows done ON d.notice_id=done.notice_id::text
                      AND d.notice_version=done.content_hash AND d.site_id=done.site_id
                      AND d.posted_at=done.posted_at::text
                      AND d.content_sha256=encode(sha256(convert_to(
                         array_to_json(ARRAY[done.title,done.body,done.url])::text,'UTF8')),'hex')
-                    WHERE d.owner_id=l.owner_id AND d.preference_version=? AND d.policy_revision=?
-                      AND done.crosspost_key=n.crosspost_key AND d.not_before>now()
-                  ))
+                    WHERE ? AND d.owner_id=l.owner_id AND d.preference_version=? AND d.policy_revision=?
+                      AND d.not_before>now()
+            ), representatives AS (
+                SELECT DISTINCT ON (n.crosspost_key) n.*
+                FROM owner_scope l CROSS JOIN source_rows n
+                WHERE NOT EXISTS (SELECT 1 FROM evaluated_keys done WHERE done.crosspost_key=n.crosspost_key)
+                  AND NOT EXISTS (SELECT 1 FROM deferred_keys done WHERE done.crosspost_key=n.crosspost_key)
                 ORDER BY n.crosspost_key,length(n.body) DESC,n.notice_id DESC
             )
             SELECT notice_id,site_id,title,body,url,posted_at::text,content_hash
-            FROM representatives ORDER BY posted_at DESC,notice_id DESC LIMIT 30
+            FROM representatives n
+            ORDER BY coalesce((SELECT sum(CASE WHEN strpos(lower(n.title),t.term)>0 THEN 3
+                WHEN strpos(lower(n.body),t.term)>0 THEN 1 ELSE 0 END) FROM interest_terms t),0) DESC,
+                posted_at DESC,notice_id DESC LIMIT 30
             """.formatted(RecommendationCrosspost.key("n")),(rs,i)-> {
                 try { return NOTICE.mapRow(rs,i); }
                 catch (ResponseStatusException ex) { return null; }
@@ -230,6 +272,22 @@ class RecommendationWorkStore {
                AND n.content_hash=r.notice_version AND n.posted_at::text=r.posted_at
             WHERE r.owner_id=? AND r.origin='core' AND r.policy_revision=?
               AND r.bucket IN ('recommend','review','ineligible','past')
+              AND (r.bucket<>'recommend' OR NOT EXISTS (
+                SELECT 1 FROM public.b_recommendation_history h
+                WHERE h.result_id=r.id AND h.evaluated_at=r.evaluated_at
+                  AND h.decision_details_json IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(p.conditions_json::jsonb)='array' THEN p.conditions_json::jsonb
+                      ELSE p.conditions_json::jsonb->'conditions' END) c
+                    WHERE c->>'scope'='notices' AND c->>'polarity'='include')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM jsonb_array_elements(h.decision_details_json::jsonb->'condition_matches') m
+                    JOIN jsonb_array_elements(CASE WHEN jsonb_typeof(p.conditions_json::jsonb)='array'
+                      THEN p.conditions_json::jsonb ELSE p.conditions_json::jsonb->'conditions' END) c
+                    ON c->>'condition_id'=m->>'condition_id'
+                    WHERE c->>'scope'='notices' AND c->>'polarity'='include' AND m->>'match'='matched'
+                  )
+              ))
               AND r.content_sha256=encode(sha256(convert_to(
                  array_to_json(ARRAY[n.title,n.body,n.url])::text,'UTF8')),'hex')
             """;

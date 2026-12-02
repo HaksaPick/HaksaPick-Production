@@ -1,5 +1,8 @@
 # HaksaPick Frontend
 
+> 2026-12-02 검색·추천 안정성 변경과 상태 API를 반영했습니다.
+> [이번 통합 범위·검증·한계](../docs/PUBLICATION_20261202.md)를 함께 확인해 주세요.
+
 Node.js 22.x LTS / npm. React18·TypeScript5.7·Vite6·Tailwind4. AI 채팅, 선택형 학적 정보 입력, 관심 조건 변경안, 맞춤 공지 및 알림·피드백 화면을 제공한다.
 
 이 폴더에서 실행한다.

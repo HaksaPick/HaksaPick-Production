@@ -16,6 +16,8 @@ class ScopedRecommendationWorkStoreTest {
         String owner="89caaadd-1f2a-4ae1-9147-1f476339c29e";
         ReflectionTestUtils.setField(store,"testOwner",owner);
         assertTrue(store.scoped());
+        assertTrue(store.acceptsOwner(owner));
+        assertFalse(store.acceptsOwner("another-owner"));
         assertEquals(0,store.recover());
         verifyNoInteractions(db);
         when(db.queryForObject(contains("b_recommendation_daily_budget"),eq(Integer.class))).thenReturn(0);
@@ -32,5 +34,17 @@ class ScopedRecommendationWorkStoreTest {
     @Test void normalModeRemainsUnscoped() {
         var store=new RecommendationWorkStore(mock(JdbcTemplate.class));
         assertFalse(store.scoped());
+        assertTrue(store.acceptsOwner("alice"));
+    }
+
+    @Test void progressReadBindsOwnerPreferenceVersionAndRevisionWithoutWriting() {
+        var db=mock(JdbcTemplate.class);
+        var store=new RecommendationWorkStore(db);
+        when(db.query(anyString(),any(RowMapper.class),eq(2L),eq("rev"),eq("alice"))).thenReturn(List.of());
+        assertNull(store.progress("alice",2,"rev"));
+        verify(db).query(argThat(sql->sql.contains("WHERE j.owner_id=?")
+            && sql.contains("owner_id=j.owner_id AND preference_version=? AND policy_revision=?")),
+            any(RowMapper.class),eq(2L),eq("rev"),eq("alice"));
+        verifyNoMoreInteractions(db);
     }
 }

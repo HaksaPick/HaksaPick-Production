@@ -1,6 +1,7 @@
 import type { Notice, NoticeFeedback, NoticePage, Notification, NoticeService, ReadResult, RequestApi, ResponseAdapter } from './types';
 import { developmentResponseAdapter, readResponse } from './responseAdapter';
 import { EXAMPLE_BUCKET_NOTICES } from './noticeBuckets.ts';
+import { parseRecommendationProgress } from './recommendationProgress';
 
 export const NOTICE_API_URL = '/api/tools/haksapick/me/notices';
 export const NOTIFICATION_API_URL = '/api/tools/haksapick/me/notifications';
@@ -40,6 +41,11 @@ export function createNoticeService({
 
   return {
     getNoticePage,
+    async getRecommendationProgress(signal?: AbortSignal) {
+      if (scenario !== 'normal') return { state: 'idle' as const, reason: null, processedCount: 0, failedCount: 0, preferenceVersion: 0, updatedAt: null };
+      const response = await requestApi(`${noticeApiUrl}/status`, { method: 'GET', signal });
+      return parseRecommendationProgress(await readResponse(response, responseAdapter, '추천 처리 상태를 확인하지 못했어요.'));
+    },
     async getNotices() {
       return (await getNoticePage()).items;
     },

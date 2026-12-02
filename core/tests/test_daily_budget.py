@@ -4,6 +4,61 @@ from app.llm.budget import DailyBudget
 from app.main import create_app
 
 
+def test_approved_cap_expansion_preserves_ledger_and_remains_bounded(tmp_path):
+    import sqlite3
+    import pytest
+    from app.llm.budget import PersistentDailyLedger, BudgetExceeded
+    path = str(tmp_path / "ledger.sqlite3")
+    day = "2026-12-01"
+    old = PersistentDailyLedger(200, 5_000_000, path, day)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE daily_ai_budget SET attempts=200,reserved=1400,settled=1400 WHERE day=?", (day,))
+    with pytest.raises(BudgetExceeded, match="daily_call_limit"):
+        old.reserve()
+    expanded = PersistentDailyLedger(300, 5_000_000, path, day)
+    assert expanded.snapshot()["attempts"] == 200
+    assert expanded.snapshot()["settled_micro_usd"] == 1400
+    expanded.reserve()
+    expanded.settle(1, 1)
+    assert expanded.snapshot()["attempts"] == 201
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE daily_ai_budget SET attempts=299 WHERE day=?", (day,))
+    expanded.reserve()
+    assert expanded.snapshot()["attempts"] == 300
+    with pytest.raises(BudgetExceeded, match="daily_call_limit"):
+        expanded.reserve()
+    with pytest.raises(ValueError, match="invalid_local_budget"):
+        PersistentDailyLedger(601, 5_000_000, path, day)
+
+
+def test_expanded_call_cap_does_not_bypass_cost_cap():
+    import pytest
+    from app.llm.budget import LocalBudget, RESERVE_MICRO_USD, BudgetExceeded
+    budget = LocalBudget(600, RESERVE_MICRO_USD)
+    budget.reserve()
+    with pytest.raises(BudgetExceeded, match="daily_cost_limit"):
+        budget.reserve()
+
+
+def test_demo_cap_600_preserves_300_calls_and_stops_at_600(tmp_path):
+    import sqlite3,pytest
+    from app.llm.budget import PersistentDailyLedger,BudgetExceeded
+    path=str(tmp_path/"ledger.sqlite3");day="2026-12-02"
+    prior=PersistentDailyLedger(300,8_000_000,path,day)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE daily_ai_budget SET attempts=300,reserved=12345,settled=12345 WHERE day=?",(day,))
+    with pytest.raises(BudgetExceeded):prior.reserve()
+    expanded=PersistentDailyLedger(600,8_000_000,path,day)
+    assert expanded.snapshot()["attempts"]==300
+    assert expanded.snapshot()["settled_micro_usd"]==12345
+    expanded.reserve();expanded.settle(1,1)
+    assert expanded.snapshot()["attempts"]==301
+    with sqlite3.connect(path) as db:db.execute("UPDATE daily_ai_budget SET attempts=599 WHERE day=?",(day,))
+    expanded.reserve()
+    assert expanded.snapshot()["attempts"]==600
+    with pytest.raises(BudgetExceeded,match="daily_call_limit"):expanded.reserve()
+
+
 def test_paid_dialogue_disabled_by_default(monkeypatch):
     monkeypatch.delenv("HAKSAPICK_PAID_ENABLED", raising=False)
     monkeypatch.setenv("HAKSAPICK_CORE_INTERNAL_TOKEN", "test-only-token")
