@@ -409,23 +409,34 @@ npm run build
 | 영역 | 독립 개발 자료 |
 | --- | --- |
 | **A · 공지 수집 및 데이터 관리** | [수집기 저장소](https://github.com/HaksaPick/Database-Crawler) · [데이터 관리 진행 기록](https://github.com/HaksaPick/Database-Crawler/blob/main/A_데이터관리_진행상황_정리.pdf) · [API 명세](https://github.com/HaksaPick/Database-Crawler/blob/main/API_명세서_v2.pdf) |
-| **B · 대화형 개인화 및 AI 추천** | [독립 개발 저장소](https://github.com/HaksaPick/haksapick-chat) · [개발 과정과 기술 회고](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/technical-review) · [통합 전 QA](https://github.com/HaksaPick/haksapick-chat/blob/8b5571a9356fdc0bc191be8cce4a0f1c59cd6375/docs/evidence/production-qa/README.md) |
+| **B · 대화형 개인화 및 AI 추천** | [개발 순서·설계·테스트 안내](#b-development-records) · [독립 개발 저장소](https://github.com/HaksaPick/haksapick-chat) · [통합 전 QA](https://github.com/HaksaPick/haksapick-chat/blob/8b5571a9356fdc0bc191be8cce4a0f1c59cd6375/docs/evidence/production-qa/README.md) |
 | **C · 공지·알림·피드백** | [문서 브랜치](https://github.com/HaksaPick/HaksaPick-Production/tree/docs/c) · [설계와 구현 기록](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/C_HANDOFF.md) · [통합 후 검증 기록](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/C_VERIFICATION.md) · [API 명세](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/API_SPEC.md) · [통합 가이드](https://github.com/HaksaPick/HaksaPick-Production/blob/docs/c/INTEGRATION_C.md) |
 
+<a id="b-development-records"></a>
 <details>
-<summary>B 담당자 개발 기록 — B는 어떻게 개발했는가?</summary>
+<summary>B 담당자 개발 기록 — 설계부터 구현·테스트·통합까지 읽는 순서</summary>
 
 B를 담당한 개발자가 요구사항을 정리하고 대화·검색·추천을 설계한 과정, 기술 도입 이유와 실험·검증, 통합 전 문제 발견 및 개선을 별도 저장소에 기록했습니다. 아래는 **B 개인 기여의 상세 자료**이며 팀 전체의 개발 기록을 대신하지 않습니다.
 
-| 자료 | 살펴볼 내용 |
+처음 읽는 분은 아래 순서로 살펴보면 요구사항, 설계 이유, 구현과 테스트, 실제 연동 및 수정 과정을 따라갈 수 있습니다.
+각 기능의 테스트 코드와 실행 결과를 함께 확인할 수 있도록 연결했습니다.
+
+| 읽는 순서 | 확인할 내용과 개발 문서 |
 | --- | --- |
-| [이해를 돕기 위한 B개발 내용 추가 자료](https://haksapick-technical-docs.vercel.app/b-guide.html) | 실제 화면으로 보는 공지 검색·관심 조건 승인, 사용 기술, 추천 설계와 검증 결과 (Vercel 인증 필요) |
-| [사용자 흐름 기술 회고](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/technical-review) | 사용자 경험별 문제·설계 선택·구현 흐름·개선 |
-| [개발 절차](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/DEVELOPMENT_PROCESS.md) | 요구사항에서 구현·검증까지의 과정 |
-| [실험 및 재현 자료](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/experiments) | 검색·LLM 평가 실험과 근거 |
-| [성능 그래프 및 구조도](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/figures) | 정량 평가와 엔지니어링 시각 자료 |
-| [통합 전 Production QA — 고정 기록](https://github.com/HaksaPick/haksapick-chat/blob/8b5571a9356fdc0bc191be8cce4a0f1c59cd6375/docs/evidence/production-qa/README.md) | Round 01·02 실제 실행, 문제·수정·회귀 검증과 화면 증거 79장 |
-| [QA 최신 기록](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/evidence/production-qa) | 후속 문서 및 추가 개선 내역 |
+| **1. 요구사항·역할 정의** | B의 담당 범위와 학생 사용 흐름을 정리했습니다. [PRD](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/PRD.md) · [개발·검증 절차](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/DEVELOPMENT_PROCESS.md) |
+| **2. 아키텍처·상세 설계** | 모듈과 프레임워크의 역할, 승인·저장 규칙, 추천 정책과 데이터 계약을 정했습니다. [모듈 설계](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_MODULE_ARCHITECTURE.md) · [대화·승인 설계](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_DIALOGUE_APPROVAL_DESIGN.md) · [추천 정책](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_RECOMMENDATION_DESIGN.md) · [API](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/API_SPEC.md) · [데이터 모델](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/DATA_MODEL.md) |
+| **3. 기능 구현·자동 테스트** | 대화·승인·검색·추천의 구현과 정상·오류·권한·충돌 상황을 검사한 코드를 살펴봅니다. [구현 흐름](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/technical-review) · [화면·채팅 테스트](https://github.com/HaksaPick/haksapick-chat/tree/main/frontend/src/features/chat) · [Backend 테스트](https://github.com/HaksaPick/haksapick-chat/tree/main/backend/src/test) · [Core 테스트](https://github.com/HaksaPick/haksapick-chat/tree/main/core/tests) · [테스트·CI 실행 기록](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/evidence/README.md) |
+| **4. 검색·모델 비교 실험** | 검색 방식, 대화 해석, 공지 분석과 개인화 판단을 평가하고 오류·비용·시간을 기록했습니다. [검색 비교](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_RETRIEVAL_EXPERIMENTS.md) · [대화 평가](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_DIALOGUE_EVALUATION_RESULT.md) · [본문 분석 평가](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_NOTICE_BODY_EVALUATION.md) · [추천 평가](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_RECOMMENDATION_EVALUATION.md) |
+| **5. A·B·C 통합·검증** | 수집 공지의 필드 변환, 추천 저장·큐·알림 전달을 연결하고 실제 DB와 화면에서 확인했습니다. [팀 연동 설계](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/B_TEAM_INTEGRATION.md) · [추천 실행·저장](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/technical-review/05_RECOMMENDATION_RUNTIME.md) · [실제 통합 QA와 남은 검증](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/evidence/production-qa/2026-11-28-round-03-integration.md) |
+| **6. 화면 QA·시연 중 수정** | 실제 입력과 화면에서 발견한 문제, 수정 이유, 재검증 범위를 확인합니다. [회차별 QA·화면 비교](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/evidence/production-qa/README.md) · [시연 준비 기술 회고](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/technical-review/2026-12-02-demo-engineering-review.md) · [최종 영상의 확인 범위](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/evidence/demo-20261202/README.md) |
+| **7. 반영 상태·후속 개선** | 저장소에 반영된 범위와 검증 결과, 남아 있는 개선 제안을 확인합니다. [2026-12-02 반영·검증 기록](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/technical-review/2026-12-02-publication.md) · [추천 성능·비용 개선 계획](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/technical-review/2026-12-02-recommendation-optimization-plan.md) |
+
+화면 중심 설명은 [이해를 돕기 위한 B개발 내용 추가 자료](https://haksapick-technical-docs.vercel.app/b-guide.html)(Vercel 인증 필요)에서 볼 수 있습니다.
+[실험 및 재현 자료](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/experiments),
+[성능 그래프 및 구조도](https://github.com/HaksaPick/haksapick-chat/tree/main/docs/figures),
+[통합 전 Production QA 고정 기록](https://github.com/HaksaPick/haksapick-chat/blob/8b5571a9356fdc0bc191be8cce4a0f1c59cd6375/docs/evidence/production-qa/README.md)도 함께 참고할 수 있습니다.
+
+테스트 코드 작성, 자동 검사 통과, 실제 DB·Claude·브라우저 검증은 각 기록의 실행 시점과 확인 범위를 기준으로 읽어 주세요.
 
 개발 기록은 작성 시점의 설계·실험·검증 결과를 보존하며, 현재 통합 코드와 차이가 있을 수 있습니다. 비공개 저장소 자료는 접근 권한이 있는 사용자만 볼 수 있습니다. QA 화면은 본 저장소에 복제하지 않습니다.
 
