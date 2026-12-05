@@ -53,7 +53,7 @@ flowchart LR
 <thead><tr><th width="33%">A · 공지 수집 및 데이터 관리</th><th width="33%">B · AI 탐색 및 개인화</th><th width="34%">C · 맞춤 공지 및 알림</th></tr></thead>
 <tbody><tr>
 <td valign="top"><strong>여러 학교 게시판을 한곳으로</strong><ul><li>학교 게시판 목록·상세 공지 수집</li><li>게시판 우선순위별 정기 수집 및 수동 실행</li><li>제목·본문·게시일·출처·원문 URL 구조화</li><li>신규 공지 및 원문 변경 감지</li><li>첨부파일 이름·링크와 수집 성공·실패 기록 관리</li></ul></td>
-<td valign="top"><strong>나에게 필요한 공지를 탐색</strong><ul><li>자연어 검색 및 후속 질문으로 결과 좁히기</li><li>선택형 학적 정보와 관심 조건 설정</li><li>포함·제외·중요도 및 변경안 검토·승인</li><li>관련성·지원 자격·마감 상태 평가</li><li>일회성 검색과 지속 수신, 현재·과거 추천 조회</li></ul></td>
+<td valign="top"><strong>나에게 필요한 공지를 탐색</strong><ul><li>B 담당자가 대화형 채팅 UI 구현</li><li>자연어 검색 및 후속 질문으로 결과 좁히기</li><li>선택형 학적 정보와 관심 조건 설정</li><li>포함·제외·중요도 및 변경안 검토·승인</li><li>관련성·지원 자격·마감 상태 평가</li><li>일회성 검색과 지속 수신, 현재·과거 추천 조회</li></ul></td>
 <td valign="top"><strong>필요한 소식을 확인하고 관리</strong><ul><li>추천·확인 필요·자격 미충족·마감 분류</li><li>추천 이유·확인 사항·원문 링크 제공</li><li>맞춤 공지 목록·전체 개수·페이지 조회</li><li>알림 생성·중복 방지·미확인·읽음 관리</li><li>실시간 화면 갱신과 도움돼요·관련 없어요 피드백</li></ul></td>
 </tr></tbody></table>
 
@@ -417,6 +417,19 @@ npm run build
 <summary>B 담당자 개발 기록 — 설계부터 구현·테스트·통합까지 읽는 순서</summary>
 
 B를 담당한 개발자가 요구사항을 정리하고 대화·검색·추천을 설계한 과정, 기술 도입 이유와 실험·검증, 통합 전 문제 발견 및 개선을 별도 저장소에 기록했습니다. 아래는 **B 개인 기여의 상세 자료**이며 팀 전체의 개발 기록을 대신하지 않습니다.
+
+**대화형 채팅 UI는 B 담당자가 React·TypeScript로 직접 구현했습니다.**
+채팅 입력·응답, 공지 검색 카드, 관심 조건 변경안의 검토·승인·취소와 대기 중 상태 표현을 개발했습니다.
+맞춤 공지의 추천 대기 상태·점 애니메이션도 B 담당자가 적용했습니다.
+
+| 적용한 UX | 목적과 구현·검증 자료 |
+| --- | --- |
+| **채팅 응답 대기 표시** | 답변을 기다리는 동안 캐릭터 애니메이션과 처리 문구를 표시하고 중복 전송을 막았습니다. [채팅 UI 코드](frontend/src/features/chat/ChatPanel.tsx) · [애니메이션 코드](frontend/src/features/chat/ChatMotion.tsx) |
+| **추천 대기 상태·결과 갱신** | 추천 접수·분석·완료·차단·실패를 구분하고 대기 중 점 애니메이션을 표시했습니다. 결과가 준비되면 목록을 갱신합니다. [상태 표시 설계·검증](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/RECOMMENDATION_PROGRESS.md) · [대기 애니메이션 개선 기록](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/technical-review/2026-12-02-demo-engineering-review.md#10-대기-상태와-애니메이션) |
+| **대화 스크롤·변경안 검토 동선** | 채팅 안쪽 스크롤과 바깥 화면 이동을 조정하고, 입력창 위에서 대기 중인 변경안을 다시 찾도록 개선했습니다. [대화 탐색 설계](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/CHAT_CONVERSATIONAL_SEARCH.md) · [문제 발견·수정·브라우저 검증 기록](https://github.com/HaksaPick/haksapick-chat/blob/main/docs/evidence/2026-11-27-chat-search.md) |
+
+추천 대기 로더는 mobinkakei의 MIT 라이선스 디자인을 적용했으며 [출처·라이선스](THIRD_PARTY_NOTICES.md)를 보존했습니다.
+위 기록은 대기 상태를 알리고 조작을 돕기 위한 구현이며, 체감 대기 시간 감소 효과는 별도 사용자 실험으로 측정하지 않았습니다.
 
 처음 읽는 분은 아래 순서로 살펴보면 요구사항, 설계 이유, 구현과 테스트, 실제 연동 및 수정 과정을 따라갈 수 있습니다.
 각 기능의 테스트 코드와 실행 결과를 함께 확인할 수 있도록 연결했습니다.
